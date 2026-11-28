@@ -1,27 +1,16 @@
 import { useState, type FormEvent } from 'react'
-import { Navigate } from 'react-router-dom'
-import { useLLMSettings, useMe, useSaveLLMSettings, useTestLLM } from '../api/hooks'
-import type { LLMSettings } from '../api/types'
-import { Field, fieldClass } from '../components/Modal'
-import { Button, Card, ErrorBox, Pill, SectionLabel, Spinner } from '../components/ui'
-import { IconCheck } from '../components/icons'
-import { timeAgo } from '../lib/format'
+import { useLLMSettings, useSaveLLMSettings, useTestLLM } from '../../api/hooks'
+import type { LLMSettings } from '../../api/types'
+import { Field, fieldClass } from '../../components/Modal'
+import { Button, Card, ErrorBox, Pill, SectionLabel, Spinner } from '../../components/ui'
+import { IconCheck } from '../../components/icons'
+import { timeAgo } from '../../lib/format'
 
-/** /pengaturan — khusus Admin. */
-export default function Settings() {
-  const { data: me } = useMe()
-  const isAdmin = me?.role === 'admin'
-  const { data, isLoading, error } = useLLMSettings(isAdmin)
-
-  if (me && !isAdmin) return <Navigate to="/proyek" replace />
-
+/** Bagian "Koneksi AI" di /dashboard/admin/ai. */
+export default function LLMSettingsSection() {
+  const { data, isLoading, error } = useLLMSettings(true)
   return (
     <>
-      <div className="mb-6">
-        <div className="eyebrow">Admin</div>
-        <h1 className="mb-1.5 mt-2.5 text-[42px] font-semibold tracking-tight">Pengaturan</h1>
-        <div className="text-ink2">Perubahan langsung berlaku tanpa restart.</div>
-      </div>
       {isLoading && <div className="grid place-items-center py-16"><Spinner /></div>}
       {error && <ErrorBox message={error.message} />}
       {/* key: form diisi ulang setelah simpan */}
@@ -54,6 +43,7 @@ function LLMForm({ current }: { current: LLMSettings }) {
 
   return (
     <Card className="max-w-[760px] px-[34px] py-[30px]">
+      <p className="mb-5 text-sm text-ink2">Perubahan langsung berlaku tanpa restart.</p>
       <SectionLabel
         right={
           current.source === 'database' ? <Pill tone="info">Diatur Admin</Pill>

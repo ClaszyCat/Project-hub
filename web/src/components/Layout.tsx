@@ -3,7 +3,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { useMe } from '../api/hooks'
-import { IconBell, IconBook, IconFolder, IconLogout, IconMoon, IconSearch, IconSettings, IconSun } from './icons'
+import { IconBell, IconBook, IconFolder, IconLogout, IconMoon, IconSearch, IconShield, IconSun } from './icons'
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
   `flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-[15px] ${
@@ -43,12 +43,15 @@ export default function Layout() {
           <NavLink to="/panduan" className={navClass}>
             <IconBook /> Panduan
           </NavLink>
-          {me?.role === 'admin' && (
-            <NavLink to="/pengaturan" className={navClass}>
-              <IconSettings /> Pengaturan
-            </NavLink>
-          )}
         </nav>
+        {me?.role === 'admin' && (
+          <nav className="flex flex-col gap-1 border-t border-line p-3" aria-label="Admin">
+            <span className="px-3.5 pb-1 pt-1 text-[11px] uppercase tracking-[0.18em] text-ink3">Admin</span>
+            <NavLink to="/dashboard/admin" className={navClass}>
+              <IconShield /> Dashboard Admin
+            </NavLink>
+          </nav>
+        )}
         <div className="mt-auto border-t border-line p-3">
           <div className="flex gap-0.5 rounded-full bg-soft p-1">
             {[

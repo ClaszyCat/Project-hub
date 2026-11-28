@@ -8,6 +8,8 @@ import Overview from './pages/project/Overview'
 import Placeholder from './pages/Placeholder'
 import MeetingNotes from './pages/project/MeetingNotes'
 import MomPage from './pages/project/MomEditor'
+import DecisionHistory from './pages/project/DecisionHistory'
+import KnowledgeSearch from './pages/project/KnowledgeSearch'
 
 export default function App() {
   return (
@@ -23,8 +25,8 @@ export default function App() {
             <Route path="mom" element={<MeetingNotes />} />
             <Route path="mom/baru" element={<MomPage />} />
             <Route path="mom/:momId" element={<MomPage />} />
-            <Route path="keputusan" element={<Placeholder title="Decision History" note="Timeline keputusan terverifikasi, yang digantikan dicoret." />} />
-            <Route path="cari" element={<Placeholder title="Knowledge Search" note="Full-text search di MoM dan keputusan." />} />
+            <Route path="keputusan" element={<DecisionHistory />} />
+            <Route path="cari" element={<KnowledgeSearch />} />
             <Route path="handover" element={<Placeholder title="Handover" note="Segera hadir (Fase 2)." />} />
           </Route>
           <Route path="/panduan" element={<Placeholder title="Panduan" note="Cara menulis MoM yang baik." />} />

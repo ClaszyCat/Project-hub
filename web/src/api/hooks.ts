@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './client'
 import type {
-  ItemPatch, Lookups, Member, MemberInput, MomAnalysis, NewItem, MomDetail, MomInput, MomSummary, ProjectDetail, ProjectInput,
+  ActionItem, DocLink, HistoryDecision, ItemPatch, SearchHit, Lookups, Member, MemberInput, MomAnalysis, NewItem, MomDetail, MomInput, MomSummary, ProjectDetail, ProjectInput,
   ProjectListResponse, User,
 } from './types'
 
@@ -129,6 +129,8 @@ export function useSaveMom(projectId: string, momId?: string) {
       qc.invalidateQueries({ queryKey: ['moms', projectId] })
       qc.invalidateQueries({ queryKey: ['mom'] })
       qc.invalidateQueries({ queryKey: ['projects'] })
+      qc.invalidateQueries({ queryKey: ['actions', projectId] })
+      qc.invalidateQueries({ queryKey: ['search', projectId] })
     },
   })
 }
@@ -154,6 +156,9 @@ function useAnalysisMutation<V>(momId: string, projectId: string, fn: (v: V) => 
       qc.invalidateQueries({ queryKey: ['moms', projectId] })
       qc.invalidateQueries({ queryKey: ['project'] })
       qc.invalidateQueries({ queryKey: ['projects'] })
+      qc.invalidateQueries({ queryKey: ['decisions', projectId] })
+      qc.invalidateQueries({ queryKey: ['actions', projectId] })
+      qc.invalidateQueries({ queryKey: ['search', projectId] })
     },
   })
 }
@@ -176,4 +181,69 @@ export function useAddItem(momId: string, projectId: string) {
 export function usePublishMom(momId: string, projectId: string) {
   return useAnalysisMutation<void>(momId, projectId, () =>
     api<MomAnalysis>(`/moms/${momId}/publish`, { method: 'POST' }))
+}
+
+export function useDecisions(projectId: string | undefined) {
+  return useQuery({
+    queryKey: ['decisions', projectId],
+    queryFn: () => api<{ decisions: HistoryDecision[] }>(`/projects/${projectId}/decisions`),
+    select: (d) => d.decisions,
+    enabled: !!projectId,
+  })
+}
+
+export function useSearch(projectId: string | undefined, q: string) {
+  const term = q.trim()
+  return useQuery({
+    queryKey: ['search', projectId, term],
+    queryFn: () => api<{ hits: SearchHit[] }>(`/projects/${projectId}/search?q=${encodeURIComponent(term)}`),
+    select: (d) => d.hits,
+    enabled: !!projectId && term.length >= 2,
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function useActions(projectId: string | undefined) {
+  return useQuery({
+    queryKey: ['actions', projectId],
+    queryFn: () => api<{ actions: ActionItem[] }>(`/projects/${projectId}/actions`),
+    select: (d) => d.actions,
+    enabled: !!projectId,
+  })
+}
+
+export function useToggleAction(projectId: string) {
+  const qc = useQueryClient()
+  const key = ['actions', projectId]
+  return useMutation({
+    mutationFn: ({ id, done }: { id: number; done: boolean }) =>
+      api<{ id: number; isDone: boolean }>(`/mom-items/${id}/done`, { method: 'PATCH', body: JSON.stringify({ done }) }),
+    // Optimistic: centang langsung berubah, dikembalikan kalau gagal.
+    onMutate: async ({ id, done }) => {
+      await qc.cancelQueries({ queryKey: key })
+      const prev = qc.getQueryData<{ actions: ActionItem[] }>(key)
+      qc.setQueryData<{ actions: ActionItem[] }>(key, (d) =>
+        d && { actions: d.actions.map((a) => (a.id === id ? { ...a, isDone: done } : a)) })
+      return { prev }
+    },
+    onError: (_e, _v, ctx) => ctx?.prev && qc.setQueryData(key, ctx.prev),
+    onSettled: () => qc.invalidateQueries({ queryKey: key }),
+  })
+}
+
+export function useAddLink(projectId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { label: string; url: string }) =>
+      api<DocLink>(`/projects/${projectId}/links`, { method: 'POST', body: JSON.stringify(body) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['project', projectId] }),
+  })
+}
+
+export function useDeleteLink(projectId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => api<void>(`/links/${id}`, { method: 'DELETE' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['project', projectId] }),
+  })
 }

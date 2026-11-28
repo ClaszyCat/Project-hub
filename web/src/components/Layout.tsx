@@ -3,6 +3,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { useMe } from '../api/hooks'
+import { originOf, switchTheme } from '../lib/theme'
 import { IconBell, IconBook, IconFolder, IconLogout, IconMoon, IconSearch, IconShield, IconSun } from './icons'
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
@@ -16,10 +17,19 @@ export default function Layout() {
   const navigate = useNavigate()
   const qc = useQueryClient()
 
+  // Kelas .dark dipasang langsung saat klik (lihat setTheme), effect ini menjaga sinkron saat pertama render.
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark)
     localStorage.setItem('theme', dark ? 'dark' : 'light')
   }, [dark])
+
+  const setTheme = (next: boolean, el: HTMLElement) => {
+    if (next === dark) return
+    switchTheme(() => {
+      document.documentElement.classList.toggle('dark', next)
+      setDark(next)
+    }, originOf(el))
+  }
 
   const logout = useMutation({
     mutationFn: () => api<void>('/auth/logout', { method: 'POST' }),
@@ -60,7 +70,8 @@ export default function Layout() {
             ].map((t) => (
               <button
                 key={t.label}
-                onClick={() => setDark(t.val)}
+                onClick={(e) => setTheme(t.val, e.currentTarget)}
+                aria-pressed={t.on}
                 className={`flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-2 text-[13.5px] ${
                   t.on ? 'bg-panel font-medium text-ink shadow-sm' : 'text-ink2'
                 }`}

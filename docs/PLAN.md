@@ -105,3 +105,26 @@ Semua error dikembalikan dalam bentuk `{"error": "pesan"}`.
 - **Dev belum fasih Go/Fiber.** Dengan 9 hari tidak ada waktu belajar framework baru.
 - **Kontrak FE/BE tidak sinkron.** `web/src/api/types.ts` ↔ struct Go wajib diubah dalam PR yang sama.
 - **Kualitas AI pada MoM Dipa.** Uji dengan MoM asli sejak 1 Des.
+
+## 8. Setelah demo: akun invite-only
+
+Diputuskan 28 Nov 2026: dikerjakan **setelah demo 7 Des**. Untuk demo cukup akun dari `seed/seed.sql`.
+
+**Aturan**
+- Tidak ada registrasi publik. Akun hanya lewat undangan.
+- **Hanya Admin** yang bisa mengundang. Domain email **bebas** (Admin yang menentukan siapa diundang).
+- Undangan = link sekali pakai, berlaku 7 hari, bisa dibatalkan/dibuat ulang. Admin menyalin link dan mengirimnya sendiri (Telegram/WA), jadi tidak perlu server email.
+- Token disimpan sebagai hash. Email yang sudah terdaftar ditolak.
+- Role global (admin/pm/staf) ditentukan Admin saat mengundang dan bisa diubah Admin. Role per proyek tetap diatur PM lewat Kelola anggota.
+- Karyawan keluar: **dinonaktifkan, bukan dihapus** (nama tetap tampil di MoM/keputusan lama). Admin tidak bisa menonaktifkan diri sendiri atau Admin terakhir.
+- Middleware auth mengecek user masih aktif di setiap request (sesi JWT 7 hari tidak boleh tetap jalan setelah dinonaktifkan).
+- Lupa password: Admin membuat link reset (mekanisme sama dengan undangan). Semua user bisa ganti password sendiri.
+
+**Yang dibangun**
+- DB: tabel `invites` (email, nama, role, token_hash, jenis invite/reset, expires_at, created_by, used_at), kolom `users.disabled_at`.
+- API Admin: daftar user, ubah role, nonaktifkan/aktifkan, buat/daftar/batalkan undangan & link reset.
+- API publik: `GET /invites/:token` (cek), `POST /invites/:token/accept` (set password → login).
+- API user: ganti password sendiri.
+- Web: Pengaturan → tab User (tabel user + undangan tertunda, "Undang", "Salin link"); halaman `/undangan/:token`; menu ganti password.
+
+Perkiraan: ±1 hari kerja.

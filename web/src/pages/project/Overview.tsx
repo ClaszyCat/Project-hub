@@ -27,7 +27,7 @@ export default function Overview() {
         {p.visibility === 'internal' ? <IconGlobe /> : <IconLock />}
         <div>
           <b className="font-semibold">
-            {p.visibility === 'internal' ? 'Terbuka untuk seluruh karyawan Dipa' : 'Hanya untuk anggota proyek'}
+            {p.visibility === 'internal' ? 'Terbuka untuk seluruh karyawan Dipa Inhouse' : 'Hanya untuk anggota proyek'}
           </b>
           <p className="mt-0.5 text-[13.5px] text-ink2">
             {p.visibility === 'internal' && 'Semua karyawan dapat membaca. '}

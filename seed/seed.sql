@@ -11,11 +11,15 @@ TRUNCATE comments, document_links, ai_runs, mom_items, mom_versions, moms,
          RESTART IDENTITY CASCADE;
 
 -- Users: 1 Admin, 2 Rina (PM), 3 Bima (staf), 4 Dewi (staf)
+-- Akun tim: 5 Yovi (PM), 6 Azka (staf, Dev), 7 Jihan (staf, QA)
 INSERT INTO users (name, email, password_hash, role) VALUES
-  ('Admin Dipa',     'admin@dipa.test', crypt('password123', gen_salt('bf', 10)), 'admin'),
-  ('Rina Pratama',   'rina@dipa.test',  crypt('password123', gen_salt('bf', 10)), 'pm'),
-  ('Bima Santoso',   'bima@dipa.test',  crypt('password123', gen_salt('bf', 10)), 'staf'),
-  ('Dewi Anggraini', 'dewi@dipa.test',  crypt('password123', gen_salt('bf', 10)), 'staf');
+  ('Admin Dipa Inhouse',     'admin@dipainhouse.com', crypt('password123', gen_salt('bf', 10)), 'admin'),
+  ('Rina Pratama',   'rina@dipainhouse.com',  crypt('password123', gen_salt('bf', 10)), 'pm'),
+  ('Bima Santoso',   'bima@dipainhouse.com',  crypt('password123', gen_salt('bf', 10)), 'staf'),
+  ('Dewi Anggraini', 'dewi@dipainhouse.com',  crypt('password123', gen_salt('bf', 10)), 'staf'),
+  ('Yovi',           'yovi@dipainhouse.com',  crypt('password123', gen_salt('bf', 10)), 'pm'),
+  ('Azka',           'azka@dipainhouse.com',  crypt('password123', gen_salt('bf', 10)), 'staf'),
+  ('Jihan',          'jihan@dipainhouse.com', crypt('password123', gen_salt('bf', 10)), 'staf');
 
 INSERT INTO clients (name) VALUES
   ('Nexa Financial Services'), ('Arunika Creative'), ('PT Senja Nusantara'),
@@ -41,7 +45,10 @@ INSERT INTO project_members (project_id, user_id, role) VALUES
   (2, 2, 'pm'),
   (3, 3, 'pm'), (3, 2, 'staf'),
   (4, 4, 'pm'),
-  (5, 2, 'pm');
+  (5, 2, 'pm'),
+  -- Akun tim: Yovi PM di Nexa Finance & Studio Arunika (restricted); Azka & Jihan staf di keduanya
+  (1, 5, 'pm'), (1, 6, 'staf'), (1, 7, 'staf'),
+  (2, 5, 'pm'), (2, 6, 'staf'), (2, 7, 'staf');
 
 -- MoM (id 1..9)
 INSERT INTO moms (project_id, title, meeting_date, status, fathom_url, created_by, published_by, published_at, updated_at) VALUES

@@ -54,7 +54,7 @@ export default function ProjectList() {
           <IconSearch />
           <input
             className="flex-1 bg-transparent text-ink outline-none placeholder:text-ink3"
-            placeholder="Cari nama proyek atau klien"
+            placeholder="Cari nama proyek"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
@@ -113,7 +113,6 @@ export default function ProjectList() {
                 >
                   <td className="px-5 py-[18px]">
                     <div className="text-base font-medium">{p.name}</div>
-                    <div className="mt-0.5 text-[13.5px] text-ink2">{p.client}</div>
                     {p.pic && (
                       <div className="mt-1.5 flex items-center gap-1.5 text-[13px] text-ink2">
                         <Avatar text={initials(p.pic)} size={20} />

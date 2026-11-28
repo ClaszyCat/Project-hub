@@ -37,7 +37,7 @@ export default function Login() {
           Project Hub
         </div>
         <h1 className="mb-1 text-2xl font-semibold tracking-tight">Masuk</h1>
-        <p className="mb-6 text-sm text-ink2">Gunakan akun karyawan Dipa.</p>
+        <p className="mb-6 text-sm text-ink2">Gunakan akun karyawan Dipa Inhouse.</p>
 
         {login.error && (
           <div className="mb-4">
@@ -59,8 +59,8 @@ export default function Login() {
 
         {import.meta.env.DEV && (
           <p className="mt-5 text-[12.5px] leading-relaxed text-ink3">
-            Akun demo (setelah <code>make seed</code>): rina@dipa.test (PM), bima@dipa.test (Staf),
-            admin@dipa.test (Admin). Password: password123
+            Akun demo (setelah <code>make seed</code>): yovi@dipainhouse.com (PM), azka@dipainhouse.com (Staf),
+            admin@dipainhouse.com (Admin). Password: password123
           </p>
         )}
       </form>

@@ -108,9 +108,11 @@ type message struct {
 }
 
 type chatRequest struct {
-	Model          string    `json:"model"`
-	Messages       []message `json:"messages"`
-	Temperature    float64   `json:"temperature"`
+	Model       string    `json:"model"`
+	Messages    []message `json:"messages"`
+	Temperature float64   `json:"temperature"`
+	// Stream false eksplisit: sebagian proxy OpenAI-compatible default-nya streaming (SSE).
+	Stream         bool `json:"stream"`
 	ResponseFormat *struct {
 		Type string `json:"type"`
 	} `json:"response_format,omitempty"`

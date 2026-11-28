@@ -27,6 +27,9 @@ func fakeLLM(t *testing.T, rejectResponseFormat bool, replies ...string) (*httpt
 			if req["model"] != "model-otomatis" {
 				t.Errorf("model = %v", req["model"])
 			}
+			if stream, ok := req["stream"]; !ok || stream != false {
+				t.Errorf("stream harus dikirim false, dapat %v", req["stream"])
+			}
 			if _, has := req["response_format"]; has && rejectResponseFormat {
 				w.WriteHeader(http.StatusBadRequest)
 				w.Write([]byte(`{"error":{"message":"response_format is not supported"}}`))

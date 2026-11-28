@@ -1,4 +1,4 @@
-import type { ProjectStatus } from '../api/types'
+import type { MomStatus, ProjectStatus } from '../api/types'
 
 export const statusLabel: Record<ProjectStatus, string> = {
   aktif: 'Aktif',
@@ -39,4 +39,28 @@ export function initials(name: string): string {
     .slice(0, 2)
     .map((p) => p[0].toUpperCase())
     .join('')
+}
+
+export const momStatusLabel: Record<MomStatus, string> = {
+  draft: 'Draf',
+  review: 'Perlu review',
+  published: 'Terbit',
+}
+
+export const momStatusTone: Record<MomStatus, 'soft' | 'warn' | 'ok'> = {
+  draft: 'soft',
+  review: 'warn',
+  published: 'ok',
+}
+
+/** "2026-11-28" -> "28 Nov 2026" (tanpa geser zona waktu) */
+export function longDate(ymd: string): string {
+  const [y, m, d] = ymd.split('-').map(Number)
+  return new Date(y, m - 1, d).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+/** Tanggal hari ini di zona lokal, format YYYY-MM-DD */
+export function todayYMD(): string {
+  const t = new Date()
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`
 }

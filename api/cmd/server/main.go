@@ -60,7 +60,13 @@ func main() {
 	api.Post("/projects/:id/members", auth, h.UpsertMember)
 	api.Delete("/projects/:id/members/:userId", auth, h.RemoveMember)
 
-	// TODO (lihat docs/PLAN.md bagian 4): moms, analyze, publish,
+	// MoM
+	api.Get("/projects/:id/moms", auth, h.ListMoms)
+	api.Post("/projects/:id/moms", auth, h.CreateMom)
+	api.Get("/moms/:id", auth, h.GetMom)
+	api.Put("/moms/:id", auth, h.UpdateMom)
+
+	// TODO (lihat docs/PLAN.md bagian 4): analyze, publish,
 	// mom-items, decisions, links, search.
 
 	// Production: Fiber sekaligus menyajikan hasil build React (SPA).

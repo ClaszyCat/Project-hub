@@ -1,7 +1,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './client'
 import type {
-  Lookups, Member, MemberInput, ProjectDetail, ProjectInput, ProjectListResponse, User,
+  Lookups, Member, MemberInput, MomDetail, MomInput, MomSummary, ProjectDetail, ProjectInput,
+  ProjectListResponse, User,
 } from './types'
 
 export function useMe() {
@@ -96,5 +97,38 @@ export function useRemoveMember(projectId: number) {
     mutationFn: (userId: number) =>
       api<{ members: Member[] }>(`/projects/${projectId}/members/${userId}`, { method: 'DELETE' }),
     onSuccess: invalidate,
+  })
+}
+
+export function useMoms(projectId: string | undefined) {
+  return useQuery({
+    queryKey: ['moms', projectId],
+    queryFn: () => api<{ moms: MomSummary[] }>(`/projects/${projectId}/moms`),
+    select: (d) => d.moms,
+    enabled: !!projectId,
+  })
+}
+
+export function useMom(momId: string | undefined, version?: number) {
+  return useQuery({
+    queryKey: ['mom', momId, version ?? 'current'],
+    queryFn: () => api<MomDetail>(`/moms/${momId}${version ? `?version=${version}` : ''}`),
+    enabled: !!momId,
+  })
+}
+
+/** Buat MoM kalau momId kosong, selain itu simpan (versi baru kalau sudah terbit). */
+export function useSaveMom(projectId: string, momId?: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: MomInput) =>
+      momId
+        ? api<{ id: number; version: number }>(`/moms/${momId}`, { method: 'PUT', body: JSON.stringify(body) })
+        : api<{ id: number; version: number }>(`/projects/${projectId}/moms`, { method: 'POST', body: JSON.stringify(body) }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['moms', projectId] })
+      qc.invalidateQueries({ queryKey: ['mom'] })
+      qc.invalidateQueries({ queryKey: ['projects'] })
+    },
   })
 }

@@ -60,7 +60,7 @@ Prinsip penting:
   - adminer: port 8081, profile `tools`
 - **Production:** `Dockerfile` multi-stage dan `docker-compose.prod.yml`. Fiber sekaligus menyajikan build React.
 - **Repo:** GitHub private https://github.com/ClaszyCat/Project-hub, monorepo (`api/` + `web/`). `main` diproteksi; kerja di branch `feat/...`, masuk lewat PR, squash merge. CI (GitHub Actions) menjalankan `go vet/build/test` dan `npm run build`.
-- **Data demo:** `seed/seed.sql`, semua fiktif. Akun: rina@dipa.test (PM), bima@dipa.test (staf, tapi PM di Kopi Senja), dewi@dipa.test (staf), admin@dipa.test. Password semua akun: `password123`.
+- **Data demo:** `seed/seed.sql`, semua fiktif. Akun: rina@dipa.test (PM), bima@dipa.test (staf, tapi PM di Kopi Senja), dewi@dipa.test (staf), admin@dipa.test, plus akun tim yovi@gmail.com (PM), azka@gmail.com dan jihan@gmail.com (staf, Dev/QA). Password semua akun: `password123`.
 - **Dokumen:** plan lengkap di `docs/PLAN.md` (endpoint API, skema, desain AI, jadwal). Baca file ini dan `README.md` dulu.
 
 ## Status saat ini

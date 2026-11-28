@@ -23,7 +23,14 @@
   --color-badbg: #fce9e7;
 }
 
+:root {
+  color-scheme: light;
+}
+
+/* color-scheme: dark membuat kontrol bawaan browser (ikon & popup date picker, scrollbar,
+   dropdown select) ikut gelap; tanpa ini ikon kalender tetap hitam di dark mode. */
 .dark {
+  color-scheme: dark;
   --color-bg: #141413;
   --color-panel: #1c1b1a;
   --color-soft: #262523;
@@ -69,4 +76,15 @@ body {
 }
 ::view-transition-new(root) {
   z-index: 2;
+}
+
+/* Ikon kalender/jam bawaan: samakan warnanya dengan teks sekunder di kedua mode. */
+input[type='date']::-webkit-calendar-picker-indicator,
+input[type='time']::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.7;
+}
+input[type='date']::-webkit-calendar-picker-indicator:hover,
+input[type='time']::-webkit-calendar-picker-indicator:hover {
+  opacity: 1;
 }

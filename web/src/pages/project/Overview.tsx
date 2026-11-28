@@ -1,12 +1,15 @@
 import { Link, useParams } from 'react-router-dom'
-import { useProject } from '../../api/hooks'
+import { useActions, useAddLink, useDeleteLink, useProject, useToggleAction } from '../../api/hooks'
 import type { DocLink } from '../../api/types'
-import { Avatar, Card, Pill, SectionLabel, buttonClass } from '../../components/ui'
+import { useState, type FormEvent } from 'react'
+import DecisionCard from '../../components/DecisionCard'
+import { fieldClass } from '../../components/Modal'
+import { Avatar, Button, Card, Pill, SectionLabel, buttonClass } from '../../components/ui'
 import {
-  IconArrow, IconCheck, IconDoc, IconExt, IconFigma, IconGlobe, IconLink, IconLock,
+  IconArrow, IconExt, IconFigma, IconGlobe, IconLink, IconLock,
   IconNotion, IconPlus, IconSpark, IconVideo,
 } from '../../components/icons'
-import { shortDate } from '../../lib/format'
+import { longDate } from '../../lib/format'
 
 function LinkIcon({ kind }: { kind: DocLink['kind'] }) {
   if (kind === 'figma') return <IconFigma />
@@ -18,6 +21,7 @@ function LinkIcon({ kind }: { kind: DocLink['kind'] }) {
 export default function Overview() {
   const { id } = useParams()
   const { data: p } = useProject(id) // sudah di-cache oleh ProjectLayout
+  const del = useDeleteLink(id ?? '')
   if (!p) return null
 
   return (
@@ -65,21 +69,9 @@ export default function Overview() {
             Keputusan terakhir
           </SectionLabel>
           {p.recentDecisions.length === 0 && <p className="text-sm text-ink3">Belum ada keputusan terverifikasi.</p>}
-          {p.recentDecisions.map((d) => (
-            <div key={d.id} className="mb-3.5 rounded-[18px] bg-soft px-[22px] py-[18px]">
-              <h4 className="text-base font-medium">{d.title}</h4>
-              {d.reason && <p className="mb-2 mt-1 text-[13.5px] text-ink2">{d.reason}</p>}
-              <div className="flex flex-wrap items-center gap-3.5 text-[13px] text-ink3">
-                <span className="flex items-center gap-1 text-ok">
-                  <IconCheck size={15} />Diverifikasi {d.verifiedBy}
-                </span>
-                <span>{shortDate(d.verifiedAt)}</span>
-                <Link to={`mom/${d.momId}`} className="flex items-center gap-1 text-info">
-                  <IconDoc size={15} />{d.momTitle}
-                </Link>
-              </div>
-            </div>
-          ))}
+          {p.recentDecisions.map((d) => <DecisionCard key={d.id} d={d} />)}
+
+          <ActionList projectId={String(p.id)} canManage={p.canManage} />
         </Card>
 
         <div className="flex flex-col gap-[18px]">
@@ -96,17 +88,27 @@ export default function Overview() {
             <SectionLabel>Referensi dokumen</SectionLabel>
             {p.links.length === 0 && <p className="text-sm text-ink3">Belum ada link.</p>}
             {p.links.map((l) => (
-              <a key={l.id} href={l.url} target="_blank" rel="noreferrer" className="flex items-center gap-3 py-2.5 font-medium">
+              <div key={l.id} className="group flex items-center gap-3 py-2.5 font-medium">
                 <LinkIcon kind={l.kind} />
-                <span className="flex-1 text-sm">{l.label}</span>
-                <span className="text-ink3"><IconExt size={16} /></span>
-              </a>
+                <a href={l.url} target="_blank" rel="noreferrer" className="flex-1 text-sm hover:underline">{l.label}</a>
+                {p.canManage && (
+                  <button
+                    type="button"
+                    aria-label={`Hapus ${l.label}`}
+                    title="Hapus link"
+                    className="text-lg text-ink3 opacity-0 hover:text-bad focus:opacity-100 group-hover:opacity-100"
+                    onClick={() => confirm(`Hapus link “${l.label}”?`) && del.mutate(l.id)}
+                  >
+                    ×
+                  </button>
+                )}
+                <a href={l.url} target="_blank" rel="noreferrer" className="text-ink3" aria-hidden tabIndex={-1}>
+                  <IconExt size={16} />
+                </a>
+              </div>
             ))}
-            {p.canContribute && (
-              <button className="flex items-center gap-2 pt-2 text-[13.5px] text-ink2">
-                <IconPlus size={16} />Tambah link
-              </button>
-            )}
+            {p.canContribute && <AddLink projectId={String(p.id)} />}
+            {del.error && <p className="mt-2 text-[12.5px] text-bad">{del.error.message}</p>}
           </Card>
 
           <Card className="px-[26px] py-6">
@@ -128,5 +130,84 @@ export default function Overview() {
         </div>
       </div>
     </>
+  )
+}
+
+function ActionList({ projectId, canManage }: { projectId: string; canManage: boolean }) {
+  const { data } = useActions(projectId)
+  const toggle = useToggleAction(projectId)
+  if (!data) return null
+  const open = data.filter((a) => !a.isDone).length
+
+  return (
+    <div className="mt-7">
+      <SectionLabel>Action item · {open} terbuka</SectionLabel>
+      {data.length === 0 && <p className="text-sm text-ink3">Belum ada action item. Action item berasal dari Scope of Work MoM yang terbit.</p>}
+      {data.map((a) => {
+        const late = !a.isDone && a.dueDate && a.dueDate < new Date().toISOString().slice(0, 10)
+        return (
+          <label
+            key={a.id}
+            className={`flex items-start gap-3 border-b border-line py-3 last:border-0 ${a.canToggle ? 'cursor-pointer' : ''}`}
+          >
+            <input
+              type="checkbox"
+              className="mt-[3px] h-4 w-4 accent-ink disabled:opacity-40"
+              checked={a.isDone}
+              disabled={!a.canToggle || toggle.isPending}
+              title={a.canToggle ? undefined : canManage ? undefined : 'Hanya PIC task ini atau PM yang bisa mencentang'}
+              onChange={(e) => toggle.mutate({ id: a.id, done: e.target.checked })}
+            />
+            <div className="flex-1">
+              <span className={a.isDone ? 'text-ink3 line-through' : ''}>{a.title}</span>
+              <small className="block text-[12.5px] text-ink3">
+                {a.assignee || 'Tanpa PIC'} ·{' '}
+                {a.dueDate ? (
+                  <span className={late ? 'text-bad' : ''}>tenggat {longDate(a.dueDate)}{late && ' (lewat)'}</span>
+                ) : (
+                  <span className="text-warn">tanpa tenggat</span>
+                )}
+                {a.isDone && a.doneBy && <> · selesai oleh {a.doneBy}</>}
+              </small>
+            </div>
+          </label>
+        )
+      })}
+      {toggle.error && <p className="mt-2 text-[12.5px] text-bad">{toggle.error.message}</p>}
+    </div>
+  )
+}
+
+function AddLink({ projectId }: { projectId: string }) {
+  const add = useAddLink(projectId)
+  const [open, setOpen] = useState(false)
+  const [label, setLabel] = useState('')
+  const [url, setUrl] = useState('')
+
+  if (!open) {
+    return (
+      <button type="button" className="flex items-center gap-2 pt-2 text-[13.5px] text-ink2 hover:text-ink" onClick={() => setOpen(true)}>
+        <IconPlus size={16} />Tambah link
+      </button>
+    )
+  }
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    add.mutate({ label, url }, {
+      onSuccess: () => { setOpen(false); setLabel(''); setUrl('') },
+    })
+  }
+  return (
+    <form onSubmit={submit} className="mt-2 rounded-2xl bg-soft p-3">
+      <input className={`${fieldClass} mb-2 py-2`} placeholder="Label, mis. Desain UI" value={label}
+        onChange={(e) => setLabel(e.target.value)} aria-label="Label" autoFocus />
+      <input type="url" className={`${fieldClass} mb-2 py-2`} placeholder="https://" value={url}
+        onChange={(e) => setUrl(e.target.value)} aria-label="URL" required />
+      {add.error && <p className="mb-2 text-[12.5px] text-bad">{add.error.message}</p>}
+      <div className="flex justify-end gap-1.5">
+        <Button type="button" size="sm" onClick={() => setOpen(false)}>Batal</Button>
+        <Button type="submit" size="sm" variant="dark" disabled={add.isPending}>Tambah</Button>
+      </div>
+    </form>
   )
 }

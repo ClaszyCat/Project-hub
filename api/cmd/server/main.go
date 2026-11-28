@@ -71,7 +71,13 @@ func main() {
 	api.Patch("/mom-items/:id", auth, h.PatchMomItem)
 	api.Post("/moms/:id/publish", auth, h.PublishMom)
 
-	// TODO (lihat docs/PLAN.md bagian 4): mom-items/:id/done, decisions, links, search.
+	// Decision History, search, action item, link
+	api.Get("/projects/:id/decisions", auth, h.ListDecisions)
+	api.Get("/projects/:id/search", auth, h.SearchProject)
+	api.Get("/projects/:id/actions", auth, h.ListActions)
+	api.Patch("/mom-items/:id/done", auth, h.SetActionDone)
+	api.Post("/projects/:id/links", auth, h.CreateLink)
+	api.Delete("/links/:id", auth, h.DeleteLink)
 
 	// Production: Fiber sekaligus menyajikan hasil build React (SPA).
 	if cfg.StaticDir != "" {

@@ -228,3 +228,37 @@ export interface NewItem {
   url?: string
   supersedesId?: number | null
 }
+
+export interface HistoryDecision extends Decision {
+  supersedesId: number | null
+  supersedesTitle: string | null
+  supersededById: number | null
+  supersededByTitle: string | null
+  supersededAt: string | null
+}
+
+export interface SearchHit {
+  kind: 'decision' | 'action' | 'mom'
+  id: number
+  title: string
+  /** Potongan teks; kata yang cocok diapit [[ ]] */
+  snippet: string
+  momId: number
+  momTitle: string
+  date: string | null
+  superseded: boolean
+}
+
+export interface ActionItem {
+  id: number
+  title: string
+  assigneeId: number | null
+  assignee: string
+  dueDate: string | null
+  isDone: boolean
+  doneBy: string | null
+  doneAt: string | null
+  momId: number
+  momTitle: string
+  canToggle: boolean
+}

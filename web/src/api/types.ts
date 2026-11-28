@@ -12,6 +12,7 @@ export interface User {
   email: string
   role: Role
   initials: string
+  avatarUrl?: string | null
 }
 
 export interface ProjectSummary {
@@ -280,6 +281,32 @@ export interface LLMSettingsInput {
   model: string
   /** undefined = tidak diubah, "" = hapus */
   apiKey?: string
+}
+
+/** GET/PATCH /me/profile */
+export interface Profile {
+  id: number
+  uid: string
+  name: string
+  email: string
+  role: Role
+  roleTitle: string
+  initials: string
+  birthDate: string | null // YYYY-MM-DD
+  employeeId: string | null
+  grade: string | null
+  division: string | null
+  avatarUrl: string | null
+  divisions: string[]
+}
+
+export interface ProfileInput {
+  name?: string
+  birthDate?: string // "" = hapus
+  // Hanya Admin:
+  employeeId?: string
+  grade?: string
+  division?: string
 }
 
 /** GET /admin/overview */

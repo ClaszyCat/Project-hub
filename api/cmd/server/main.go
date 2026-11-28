@@ -47,6 +47,15 @@ func main() {
 	api.Post("/auth/logout", h.Logout)
 	api.Get("/auth/me", auth, h.Me)
 
+	// Profil
+	api.Get("/me/profile", auth, h.GetMyProfile)
+	api.Patch("/me/profile", auth, h.UpdateMyProfile)
+	api.Put("/me/avatar", auth, h.UploadAvatar)
+	api.Delete("/me/avatar", auth, h.DeleteAvatar)
+	api.Put("/me/password", auth, h.ChangePassword)
+	api.Get("/users/:id/avatar", auth, h.GetAvatar)
+	api.Patch("/admin/users/:id/profile", auth, h.AdminUpdateProfile)
+
 	// Proyek
 	api.Get("/projects", auth, h.ListProjects)
 	api.Get("/projects/:id", auth, h.GetProject)

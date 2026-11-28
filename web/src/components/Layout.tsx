@@ -95,12 +95,14 @@ export default function Layout() {
           <button className="grid h-9 w-9 place-items-center rounded-full text-ink2 hover:bg-soft" title="Notifikasi">
             <IconBell />
           </button>
-          <div
-            className="grid h-9 w-9 place-items-center rounded-full bg-ink text-xs font-semibold text-bg"
-            title={me ? `${me.name} · ${me.role}` : ''}
+          <NavLink
+            to="/profil"
+            className="grid h-9 w-9 place-items-center overflow-hidden rounded-full bg-ink text-xs font-semibold text-bg ring-offset-2 ring-offset-bg hover:ring-2 hover:ring-line"
+            title={me ? `${me.name} · Pengaturan profil` : 'Pengaturan profil'}
+            aria-label="Pengaturan profil"
           >
-            {me?.initials}
-          </div>
+            {me?.avatarUrl ? <img src={me.avatarUrl} alt="" className="h-full w-full object-cover" /> : me?.initials}
+          </NavLink>
           <button
             className="grid h-9 w-9 place-items-center rounded-full text-ink2 hover:bg-soft"
             title="Keluar"

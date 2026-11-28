@@ -6,6 +6,7 @@ import ProjectList from './pages/ProjectList'
 import ProjectLayout from './pages/project/ProjectLayout'
 import Overview from './pages/project/Overview'
 import Placeholder from './pages/Placeholder'
+import ProfilePage from './pages/Profile'
 import MeetingNotes from './pages/project/MeetingNotes'
 import MomPage from './pages/project/MomEditor'
 import DecisionHistory from './pages/project/DecisionHistory'
@@ -34,6 +35,7 @@ export default function App() {
             <Route path="cari" element={<KnowledgeSearch />} />
             <Route path="handover" element={<Placeholder title="Handover" note="Segera hadir (Fase 2)." />} />
           </Route>
+          <Route path="/profil" element={<ProfilePage />} />
           <Route path="/dashboard/admin" element={<AdminLayout />}>
             <Route index element={<AdminOverview />} />
             <Route path="user" element={<AdminUsers />} />

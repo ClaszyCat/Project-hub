@@ -2,6 +2,7 @@ package handler
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -14,11 +15,12 @@ import (
 )
 
 type User struct {
-	ID       int64  `json:"id"`
-	Name     string `json:"name"`
-	Email    string `json:"email"`
-	Role     string `json:"role"`
-	Initials string `json:"initials"`
+	ID        int64   `json:"id"`
+	Name      string  `json:"name"`
+	Email     string  `json:"email"`
+	Role      string  `json:"role"`
+	Initials  string  `json:"initials"`
+	AvatarURL *string `json:"avatarUrl,omitempty"`
 }
 
 type loginRequest struct {
@@ -93,9 +95,11 @@ func (h *Handler) Logout(c *fiber.Ctx) error {
 
 func (h *Handler) Me(c *fiber.Ctx) error {
 	var u User
+	var avatarAt *time.Time
 	err := h.db.QueryRow(c.UserContext(),
-		`SELECT id, name, email, role FROM users WHERE id = $1`, middleware.UserID(c),
-	).Scan(&u.ID, &u.Name, &u.Email, &u.Role)
+		`SELECT id, name, email, role, CASE WHEN avatar IS NULL THEN NULL ELSE updated_at END
+		 FROM users WHERE id = $1`, middleware.UserID(c),
+	).Scan(&u.ID, &u.Name, &u.Email, &u.Role, &avatarAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return fiber.NewError(fiber.StatusUnauthorized, "Akun tidak ditemukan")
 	}
@@ -103,5 +107,9 @@ func (h *Handler) Me(c *fiber.Ctx) error {
 		return err
 	}
 	u.Initials = initials(u.Name)
+	if avatarAt != nil {
+		url := fmt.Sprintf("/api/v1/users/%d/avatar?v=%d", u.ID, avatarAt.Unix())
+		u.AvatarURL = &url
+	}
 	return c.JSON(u)
 }

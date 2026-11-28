@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './client'
 import type {
-  ActionItem, AdminOverview, AdminUser, DocLink, HistoryDecision, ItemPatch, LLMSettings, LLMSettingsInput, SearchHit, Lookups, Member, MemberInput, MomAnalysis, NewItem, MomDetail, MomInput, MomSummary, ProjectDetail, ProjectInput,
+  Profile, ProfileInput, ActionItem, DocLink, HistoryDecision, ItemPatch, LLMSettings, LLMSettingsInput, SearchHit, Lookups, Member, MemberInput, MomAnalysis, NewItem, MomDetail, MomInput, MomSummary, ProjectDetail, ProjectInput, AdminOverview, AdminUser,
   ProjectListResponse, User,
 } from './types'
 
@@ -272,6 +272,43 @@ export function useTestLLM() {
       api<{ baseUrl: string; models: string[]; note: string }>('/admin/settings/llm/models', {
         method: 'POST', body: JSON.stringify(body),
       }),
+  })
+}
+
+export function useProfile() {
+  return useQuery({ queryKey: ['profile'], queryFn: () => api<Profile>('/me/profile') })
+}
+
+/** Simpan profil / ganti foto: cache profil & "me" (nama & avatar di topbar) ikut diperbarui. */
+function useProfileMutation<V>(fn: (v: V) => Promise<Profile>) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (p) => {
+      qc.setQueryData(['profile'], p)
+      qc.invalidateQueries({ queryKey: ['me'] })
+    },
+  })
+}
+
+export function useUpdateProfile() {
+  return useProfileMutation((body: ProfileInput) =>
+    api<Profile>('/me/profile', { method: 'PATCH', body: JSON.stringify(body) }))
+}
+
+export function useUploadAvatar() {
+  return useProfileMutation((file: File) =>
+    api<Profile>('/me/avatar', { method: 'PUT', body: file, headers: { 'Content-Type': file.type } }))
+}
+
+export function useDeleteAvatar() {
+  return useProfileMutation(() => api<Profile>('/me/avatar', { method: 'DELETE' }))
+}
+
+export function useChangePassword() {
+  return useMutation({
+    mutationFn: (body: { currentPassword: string; newPassword: string }) =>
+      api<void>('/me/password', { method: 'PUT', body: JSON.stringify(body) }),
   })
 }
 

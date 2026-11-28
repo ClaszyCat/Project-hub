@@ -87,7 +87,7 @@ func (h *Handler) ListMoms(c *fiber.Ctx) error {
 		SELECT m.id, m.title, to_char(m.meeting_date, 'YYYY-MM-DD'), m.status, m.current_version,
 		       jsonb_array_length(v.participants),
 		       COALESCE(m.fathom_url, '') <> '', v.transcript <> '',
-		       (SELECT count(*) FROM mom_items i WHERE i.mom_id = m.id AND i.status = 'suggested'),
+		       (SELECT count(*) FROM mom_items i WHERE i.mom_id = m.id AND i.status IN ('suggested', 'approved')),
 		       m.updated_at
 		FROM moms m
 		JOIN mom_versions v ON v.mom_id = m.id AND v.version = m.current_version
@@ -407,6 +407,12 @@ func (h *Handler) UpdateMom(c *fiber.Ctx) error {
 			WHERE id = $1`,
 			momID, in.Title, in.MeetingDate, in.FathomURL, version); err != nil {
 			return err
+		}
+		// MoM terbit: action item langsung mengikuti Scope of Work versi baru.
+		if status == "published" {
+			if err := syncSowItems(ctx, tx, momID, uid); err != nil {
+				return err
+			}
 		}
 		return replaceMomLinks(ctx, tx, ref.projectID, momID, uid, in.Links)
 	})

@@ -170,13 +170,16 @@ export interface AIWarning {
   ref: string
 }
 
+/** suggested (AI) → approved (disetujui PM) → verified (setelah Terbitkan); atau rejected */
+export type ItemStatus = 'suggested' | 'approved' | 'verified' | 'rejected'
+
 export interface MomItem {
   id: number
   type: 'decision' | 'reference'
   title: string
   reason: string
   url: string
-  status: 'suggested' | 'verified' | 'rejected'
+  status: ItemStatus
   source: 'ai' | 'manual'
   supersedesId: number | null
   supersedes: string | null
@@ -193,9 +196,35 @@ export interface AIRunInfo {
   version: number
 }
 
-/** GET /moms/:id/analysis dan POST /moms/:id/analyze */
+export interface PastDecisionOption {
+  id: number
+  title: string
+  momTitle: string
+}
+
+/** GET /moms/:id/analysis, POST /moms/:id/analyze, /items, /publish, PATCH /mom-items/:id */
 export interface MomAnalysis {
   items: MomItem[]
   warnings: AIWarning[]
   lastRun: AIRunInfo | null
+  pastDecisions: PastDecisionOption[]
+}
+
+/** Body PATCH /mom-items/:id (semua opsional) */
+export interface ItemPatch {
+  status?: 'suggested' | 'approved' | 'rejected'
+  title?: string
+  reason?: string
+  url?: string
+  supersedesId?: number
+  clearSupersedes?: boolean
+}
+
+/** Body POST /moms/:id/items */
+export interface NewItem {
+  type: 'decision' | 'reference'
+  title: string
+  reason?: string
+  url?: string
+  supersedesId?: number | null
 }

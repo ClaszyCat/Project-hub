@@ -45,7 +45,7 @@ func (h *Handler) ListProjects(c *fiber.Ctx) error {
 		       (SELECT u.name FROM project_members m JOIN users u ON u.id = m.user_id
 		         WHERE m.project_id = p.id AND m.role = 'pm' ORDER BY m.added_at LIMIT 1),
 		       (SELECT count(*) FROM project_members m WHERE m.project_id = p.id AND m.role = 'pm'),
-		       (SELECT count(*) FROM mom_items i WHERE i.project_id = p.id AND i.status = 'suggested'),
+		       (SELECT count(*) FROM mom_items i WHERE i.project_id = p.id AND i.status IN ('suggested', 'approved')),
 		       lm.title,
 		       COALESCE(lm.updated_at, p.updated_at),
 		       (SELECT m.role FROM project_members m WHERE m.project_id = p.id AND m.user_id = $1)
@@ -156,7 +156,7 @@ func (h *Handler) GetProject(c *fiber.Ctx) error {
 		       COALESCE((SELECT array_agg(s.name ORDER BY s.name)
 		                 FROM project_services ps JOIN services s ON s.id = ps.service_id
 		                 WHERE ps.project_id = p.id), '{}'::text[]),
-		       (SELECT count(*) FROM mom_items i WHERE i.project_id = p.id AND i.status = 'suggested')
+		       (SELECT count(*) FROM mom_items i WHERE i.project_id = p.id AND i.status IN ('suggested', 'approved'))
 		FROM projects p JOIN clients cl ON cl.id = p.client_id
 		WHERE p.id = $1`, id,
 	).Scan(&d.ID, &d.Name, &d.Client, &d.Description, &d.Status, &d.Visibility, &d.Services, &d.ReviewCount)

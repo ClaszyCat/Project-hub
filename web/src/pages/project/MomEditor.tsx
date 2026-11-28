@@ -1,16 +1,22 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMom, useProject, useSaveMom } from '../../api/hooks'
-import type { MomDetail, MomInput, ProjectDetail, SowRow } from '../../api/types'
+import type { MomDetail, MomInput, ProjectDetail, RichDoc, SowRow } from '../../api/types'
 import { fieldClass } from '../../components/Modal'
 import { Avatar, Button, Card, ErrorBox, Pill, SectionLabel, Spinner } from '../../components/ui'
 import { IconExt, IconPlus, IconVideo } from '../../components/icons'
 import AIPanel from '../../components/AIPanel'
 import { longDate, momStatusLabel, momStatusTone, timeAgo, todayYMD } from '../../lib/format'
 import Placeholder from '../Placeholder'
+import RichEditor, { EMPTY_DOC, RichView } from '../../components/RichEditor'
 
-/** /proyek/:id/mom/baru dan /proyek/:id/mom/:momId */
-export default function MomPage() {
+export type MomVariant = 'page' | 'peek'
+
+/**
+ * Halaman penuh: /proyek/:id/mom/baru (buat baru) dan /proyek/:id/mom/:momId/penuh.
+ * Side peek: SidePeek di Meeting Notes memakai variant="peek".
+ */
+export default function MomPage({ variant = 'page' }: { variant?: MomVariant }) {
   const { id, momId } = useParams()
   const { data: project } = useProject(id)
   const [version, setVersion] = useState<number | undefined>()
@@ -23,7 +29,7 @@ export default function MomPage() {
   const viewingOld = !!mom && mom.version !== mom.currentVersion
   if (!project.canManage || viewingOld) {
     if (!mom) return <Placeholder title="Hanya PM atau Admin yang dapat membuat MoM" />
-    return <MomView mom={mom} project={project} onVersion={setVersion} />
+    return <MomView mom={mom} project={project} onVersion={setVersion} variant={variant} />
   }
   // key: form di-reset kalau pindah MoM atau setelah tersimpan jadi versi baru
   return (
@@ -32,15 +38,16 @@ export default function MomPage() {
       project={project}
       mom={mom}
       onVersion={setVersion}
+      variant={variant}
     />
   )
 }
 
-function MomHeader({ mom, title, right }: { mom?: MomDetail; title: string; right?: ReactNode }) {
+function MomHeader({ mom, title, right, compact }: { mom?: MomDetail; title: string; right?: ReactNode; compact?: boolean }) {
   return (
-    <div className="mb-5 flex items-end justify-between gap-5">
-      <div>
-        <h2 className="flex flex-wrap items-center gap-3 text-[28px] font-semibold tracking-tight">
+    <div className="mb-5 flex flex-wrap items-end justify-between gap-x-5 gap-y-3">
+      <div className="min-w-0">
+        <h2 className={`flex flex-wrap items-center gap-3 font-semibold tracking-tight ${compact ? 'text-[22px]' : 'text-[28px]'}`}>
           {title}
           {mom ? (
             <Pill dot tone={momStatusTone[mom.status]}>{momStatusLabel[mom.status]}</Pill>
@@ -86,12 +93,14 @@ function VersionPicker({ mom, onVersion }: { mom: MomDetail; onVersion: (v: numb
 const emptySow = (): SowRow => ({ assigneeId: null, task: '', dueDate: null })
 
 function MomForm({
-  project, mom, onVersion,
+  project, mom, onVersion, variant,
 }: {
   project: ProjectDetail
   mom?: MomDetail
   onVersion: (v: number | undefined) => void
+  variant: MomVariant
 }) {
+  const peek = variant === 'peek'
   const navigate = useNavigate()
   const save = useSaveMom(String(project.id), mom ? String(mom.id) : undefined)
   const [saved, setSaved] = useState(false)
@@ -102,7 +111,7 @@ function MomForm({
     mom?.participants.map((p) => p.userId) ?? project.members.map((m) => m.id),
   )
   const [sow, setSow] = useState<SowRow[]>(mom?.scopeOfWork.length ? mom.scopeOfWork : [emptySow()])
-  const [note, setNote] = useState(mom?.note ?? '')
+  const [noteDoc, setNoteDoc] = useState<RichDoc>(mom?.noteDoc ?? EMPTY_DOC)
   const [fathomUrl, setFathomUrl] = useState(mom?.fathomUrl ?? '')
   const [transcript, setTranscript] = useState(mom?.transcript ?? '')
   const [links, setLinks] = useState(mom?.links.map((l) => ({ label: l.label, url: l.url })) ?? [])
@@ -113,7 +122,7 @@ function MomForm({
     setParticipants((cur) => (cur.includes(uid) ? cur.filter((x) => x !== uid) : [...cur, uid]))
 
   const body: MomInput = {
-    title, meetingDate, fathomUrl, participants, note, transcript,
+    title, meetingDate, fathomUrl, participants, noteDoc, transcript,
     // Baris yang benar-benar kosong diabaikan, bukan dianggap error
     scopeOfWork: sow.filter((r) => r.task.trim() || r.assigneeId),
     links: links.filter((l) => l.url.trim()),
@@ -122,33 +131,58 @@ function MomForm({
   const [savedSnapshot, setSavedSnapshot] = useState(() => (mom ? JSON.stringify(body) : ''))
   const dirty = JSON.stringify(body) !== savedSnapshot
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
+  const doSave = () => {
     const snapshot = JSON.stringify(body)
     save.mutate(body, {
       onSuccess: (r) => {
         setSaved(true)
         setSavedSnapshot(snapshot)
         onVersion(undefined)
-        if (!mom) navigate(`../mom/${r.id}`, { replace: true })
+        // MoM baru dibuat di halaman penuh, lanjut di halaman penuh MoM itu.
+        if (!mom) navigate(`/proyek/${project.id}/mom/${r.id}/penuh`, { replace: true })
       },
     })
+  }
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    doSave()
   }
 
   const willVersion = mom?.status === 'published'
 
+  // Autosave ala Notion: hanya MoM yang sudah ada dan belum terbit.
+  // MoM terbit tetap simpan manual, karena setiap simpan = versi baru.
+  const autosave = !!mom && !willVersion
+  const doSaveRef = useRef(doSave)
+  doSaveRef.current = doSave
+  const bodyKey = JSON.stringify(body)
+  useEffect(() => {
+    if (!autosave || !dirty || save.isPending || !title.trim()) return
+    const t = setTimeout(() => doSaveRef.current(), 1200)
+    return () => clearTimeout(t)
+  }, [autosave, dirty, save.isPending, title, bodyKey])
+
   return (
     <form onSubmit={submit}>
       <MomHeader
+        compact={peek}
         mom={mom}
         title={mom ? mom.title : 'MoM baru'}
         right={
           <div className="flex items-center gap-3">
             {mom && <VersionPicker mom={mom} onVersion={onVersion} />}
-            {saved && !dirty && !save.isPending && <span className="text-sm text-ok">Tersimpan</span>}
-            <Button type="submit" variant="dark" disabled={save.isPending}>
-              {save.isPending ? 'Menyimpan…' : willVersion ? `Simpan sebagai v${mom.currentVersion + 1}` : 'Simpan draf'}
-            </Button>
+            {autosave ? (
+              <span className={`text-[13px] ${save.error ? 'text-bad' : 'text-ink3'}`} aria-live="polite">
+                {save.isPending ? 'Menyimpan…' : save.error ? 'Gagal menyimpan' : dirty ? 'Ada perubahan…' : 'Tersimpan otomatis'}
+              </span>
+            ) : (
+              <>
+                {saved && !dirty && !save.isPending && <span className="text-sm text-ok">Tersimpan</span>}
+                <Button type="submit" variant="dark" disabled={save.isPending}>
+                  {save.isPending ? 'Menyimpan…' : willVersion ? `Simpan sebagai v${mom.currentVersion + 1}` : 'Buat draf'}
+                </Button>
+              </>
+            )}
           </div>
         }
       />
@@ -161,9 +195,9 @@ function MomForm({
       )}
       {save.error && <div className="mb-[18px]"><ErrorBox message={save.error.message} /></div>}
 
-      <div className="grid grid-cols-[1fr_400px] items-start gap-[22px]">
-        <Card className="px-[30px] py-7">
-          <div className="mb-5 grid grid-cols-[1fr_200px] gap-4">
+      <div className={peek ? 'flex flex-col gap-[18px]' : 'grid grid-cols-1 items-start gap-[22px] xl:grid-cols-[minmax(0,1fr)_400px]'}>
+        <Card className={peek ? 'px-6 py-6' : 'px-[30px] py-7'}>
+          <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-[1fr_200px]">
             <Labeled label="Judul">
               <input className={fieldClass} value={title} onChange={(e) => setTitle(e.target.value)} required
                 placeholder="mis. MoM Review Desain 4" />
@@ -192,7 +226,7 @@ function MomForm({
 
           <Labeled label="Scope of Work" hint="per orang, satu baris satu task">
             {sow.map((r, i) => (
-              <div key={i} className="mb-2 grid grid-cols-[160px_1fr_150px_28px] items-center gap-2">
+              <div key={i} className="mb-2 grid grid-cols-[minmax(110px,160px)_1fr_minmax(120px,150px)_28px] items-center gap-2">
                 <select className={fieldClass} value={r.assigneeId ?? ''} aria-label="PIC"
                   onChange={(e) => setSowRow(i, { assigneeId: e.target.value || null })}>
                   <option value="">PIC…</option>
@@ -213,10 +247,9 @@ function MomForm({
             </Button>
           </Labeled>
 
-          <Labeled label="Note">
-            <textarea className={`${fieldClass} min-h-[120px] resize-y leading-relaxed`} value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Keputusan, alasan, dan hal penting dari meeting." />
+          <Labeled label="Note" hint="blok teks untuk format cepat, atau pakai toolbar">
+            <RichEditor value={noteDoc} onChange={setNoteDoc} minHeight={peek ? 160 : 220}
+              placeholder="Keputusan, alasan, dan hal penting dari meeting…" />
           </Labeled>
 
           <div className="mb-5 rounded-[20px] bg-soft px-5 py-[18px]">
@@ -248,7 +281,18 @@ function MomForm({
           </Labeled>
         </Card>
 
-        <AIPanel mom={mom} dirty={dirty} />
+        {peek ? (
+          <details className="group rounded-3xl border border-line bg-panel" open={mom?.status === 'review'}>
+            <summary className="flex cursor-pointer list-none items-center justify-between px-6 py-4 font-semibold">
+              Analisis AI & review
+              <span className="text-[13px] font-normal text-ink3 group-open:hidden">Buka</span>
+              <span className="hidden text-[13px] font-normal text-ink3 group-open:inline">Tutup</span>
+            </summary>
+            <div className="border-t border-line p-3"><AIPanel mom={mom} dirty={dirty} embedded /></div>
+          </details>
+        ) : (
+          <AIPanel mom={mom} dirty={dirty} />
+        )}
       </div>
     </form>
   )
@@ -267,18 +311,19 @@ function Labeled({ label, hint, last, children }: { label: string; hint?: string
 
 /** Tampilan baca: untuk staf, atau PM yang membuka versi lama. */
 function MomView({
-  mom, project, onVersion,
+  mom, project, onVersion, variant,
 }: {
   mom: MomDetail
   project: ProjectDetail
   onVersion: (v: number | undefined) => void
+  variant: MomVariant
 }) {
   const memberName = (uid: string | null) => project.members.find((m) => m.id === uid)?.name ?? 'Tanpa PIC'
   const old = mom.version !== mom.currentVersion
 
   return (
     <>
-      <MomHeader mom={mom} title={mom.title} right={<VersionPicker mom={mom} onVersion={onVersion} />} />
+      <MomHeader compact={variant === 'peek'} mom={mom} title={mom.title} right={<VersionPicker mom={mom} onVersion={onVersion} />} />
       {old && (
         <div className="mb-[18px] flex items-center justify-between rounded-[20px] bg-warnbg px-[22px] py-3.5 text-sm text-warn">
           Anda melihat versi lama (v{mom.version}).
@@ -309,7 +354,7 @@ function MomView({
         </div>
 
         <SectionLabel>Note</SectionLabel>
-        <p className="mb-6 whitespace-pre-wrap leading-relaxed">{mom.note || '—'}</p>
+        <div className="mb-6"><RichView doc={mom.noteDoc} /></div>
 
         {mom.links.length > 0 && (
           <>
@@ -322,9 +367,11 @@ function MomView({
           </>
         )}
       </Card>
-      <p className="mt-4 text-[12.5px] text-ink2">
-        <Link to=".." relative="path" className="underline">Kembali ke Meeting Notes</Link>
-      </p>
+      {variant === 'page' && (
+        <p className="mt-4 text-[12.5px] text-ink2">
+          <Link to={`/proyek/${project.id}/mom`} className="underline">Kembali ke Meeting Notes</Link>
+        </p>
+      )}
     </>
   )
 }

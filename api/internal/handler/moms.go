@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -69,7 +70,8 @@ type MomDetail struct {
 	Version        int              `json:"version"` // versi yang sedang ditampilkan
 	Participants   []Participant    `json:"participants"`
 	ScopeOfWork    []SowRow         `json:"scopeOfWork"`
-	Note           string           `json:"note"`
+	Note           string           `json:"note"`    // teks polos, diturunkan dari noteDoc
+	NoteDoc        json.RawMessage  `json:"noteDoc"` // dokumen kaya (Tiptap JSON)
 	Transcript     string           `json:"transcript"`
 	Links          []DocLink        `json:"links"`
 	Versions       []MomVersionInfo `json:"versions"`
@@ -157,7 +159,7 @@ func (h *Handler) queryMom(ctx context.Context, momID int64, version int) (*MomD
 		                    'assigneeId', u.uid::text, 'task', e.j->'task', 'dueDate', e.j->'dueDate') ORDER BY e.ord)
 		                 FROM jsonb_array_elements(v.scope_of_work) WITH ORDINALITY AS e(j, ord)
 		                 LEFT JOIN users u ON u.id = (e.j->>'assigneeId')::bigint), '[]'::jsonb),
-		       v.note, v.transcript,
+		       v.note, COALESCE(v.note_doc, '{"type":"doc","content":[]}'::jsonb), v.transcript,
 		       cu.name, pu.name, m.published_at, m.updated_at
 		FROM moms m
 		JOIN projects p ON p.id = m.project_id
@@ -167,7 +169,7 @@ func (h *Handler) queryMom(ctx context.Context, momID int64, version int) (*MomD
 		LEFT JOIN users pu ON pu.id = m.published_by
 		WHERE m.id = $1`, momID, version,
 	).Scan(&d.ID, &d.ProjectID, &d.Title, &d.MeetingDate, &d.Status, &d.FathomURL, &d.CurrentVersion,
-		&d.Version, &d.Participants, &d.ScopeOfWork, &d.Note, &d.Transcript,
+		&d.Version, &d.Participants, &d.ScopeOfWork, &d.Note, &d.NoteDoc, &d.Transcript,
 		&d.CreatedBy, &d.PublishedBy, &d.PublishedAt, &d.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, fiber.NewError(fiber.StatusNotFound, "Versi MoM tidak ditemukan")
@@ -222,14 +224,18 @@ type linkInput struct {
 }
 
 type momInput struct {
-	Title        string      `json:"title"`
-	MeetingDate  string      `json:"meetingDate"`
-	FathomURL    string      `json:"fathomUrl"`
-	Participants []string    `json:"participants"` // UUID user
-	ScopeOfWork  []SowRow    `json:"scopeOfWork"`
-	Note         string      `json:"note"`
-	Transcript   string      `json:"transcript"`
-	Links        []linkInput `json:"links"`
+	Title        string   `json:"title"`
+	MeetingDate  string   `json:"meetingDate"`
+	FathomURL    string   `json:"fathomUrl"`
+	Participants []string `json:"participants"` // UUID user
+	ScopeOfWork  []SowRow `json:"scopeOfWork"`
+	// NoteDoc diutamakan. Note (teks polos) hanya untuk klien lama; diubah jadi paragraf.
+	NoteDoc    json.RawMessage `json:"noteDoc"`
+	Note       string          `json:"note"`
+	Transcript string          `json:"transcript"`
+	Links      []linkInput     `json:"links"`
+
+	noteDocClean json.RawMessage // hasil parseDoc, diisi validate()
 }
 
 type participantRef struct {
@@ -238,6 +244,15 @@ type participantRef struct {
 
 func (in *momInput) validate() error {
 	bad := func(msg string) error { return fiber.NewError(fiber.StatusBadRequest, msg) }
+	raw := in.NoteDoc
+	if (len(raw) == 0 || string(raw) == "null") && strings.TrimSpace(in.Note) != "" {
+		raw = plainToDoc(in.Note)
+	}
+	doc, text, err := parseDoc(raw)
+	if err != nil {
+		return bad(err.Error())
+	}
+	in.noteDocClean, in.Note = doc, text
 	in.Title = strings.TrimSpace(in.Title)
 	in.FathomURL = strings.TrimSpace(in.FathomURL)
 	if in.Title == "" {
@@ -375,9 +390,9 @@ func (h *Handler) CreateMom(c *fiber.Ctx) error {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO mom_versions (mom_id, version, participants, scope_of_work, note, transcript, created_by)
-			VALUES ($1, 1, $2, $3, $4, $5, $6)`,
-			momID, users.participants, users.sow, in.Note, in.Transcript, uid); err != nil {
+			INSERT INTO mom_versions (mom_id, version, participants, scope_of_work, note, note_doc, transcript, created_by)
+			VALUES ($1, 1, $2, $3, $4, $5, $6, $7)`,
+			momID, users.participants, users.sow, in.Note, in.noteDocClean, in.Transcript, uid); err != nil {
 			return err
 		}
 		return replaceMomLinks(ctx, tx, projectID, momID, uid, in.Links)
@@ -431,15 +446,15 @@ func (h *Handler) UpdateMom(c *fiber.Ctx) error {
 		if status == "published" {
 			version++
 			if _, err := tx.Exec(ctx, `
-				INSERT INTO mom_versions (mom_id, version, participants, scope_of_work, note, transcript, created_by)
-				VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-				momID, version, users.participants, users.sow, in.Note, in.Transcript, uid); err != nil {
+				INSERT INTO mom_versions (mom_id, version, participants, scope_of_work, note, note_doc, transcript, created_by)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+				momID, version, users.participants, users.sow, in.Note, in.noteDocClean, in.Transcript, uid); err != nil {
 				return err
 			}
 		} else if _, err := tx.Exec(ctx, `
-			UPDATE mom_versions SET participants = $3, scope_of_work = $4, note = $5, transcript = $6
+			UPDATE mom_versions SET participants = $3, scope_of_work = $4, note = $5, note_doc = $6, transcript = $7
 			WHERE mom_id = $1 AND version = $2`,
-			momID, version, users.participants, users.sow, in.Note, in.Transcript); err != nil {
+			momID, version, users.participants, users.sow, in.Note, in.noteDocClean, in.Transcript); err != nil {
 			return err
 		}
 

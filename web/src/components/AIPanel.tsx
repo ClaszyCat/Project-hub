@@ -17,7 +17,7 @@ const warningStyle: Record<WarningType, { title: string; icon: ReactNode; cls: s
  * Panel kanan Editor MoM: analisis AI, review item (Setujui/Edit/Tolak), tambah manual, Terbitkan.
  * `dirty`: form punya perubahan belum disimpan. Analisis & terbit memakai versi tersimpan.
  */
-export default function AIPanel({ mom, dirty }: { mom?: MomDetail; dirty: boolean }) {
+export default function AIPanel({ mom, dirty, embedded }: { mom?: MomDetail; dirty: boolean; embedded?: boolean }) {
   const momId = mom ? String(mom.id) : ''
   const projectId = mom ? String(mom.projectId) : ''
   const { data: me } = useMe()
@@ -53,14 +53,14 @@ export default function AIPanel({ mom, dirty }: { mom?: MomDetail; dirty: boolea
   const canPublish = !!mom && !dirty && pending === 0 && (toVerify > 0 || mom.status !== 'published')
 
   return (
-    <Card className="sticky top-[84px] overflow-hidden">
+    <Card className={embedded ? 'overflow-hidden border-0' : 'sticky top-[84px] overflow-hidden'}>
       <div className="flex items-center gap-2.5 border-b border-line px-6 py-5">
         <IconSpark /><b className="font-semibold">Analisis AI</b>
         <span className="flex-1" />
         {showList && pending > 0 && <Pill>{pending} belum direview</Pill>}
       </div>
 
-      <div className="max-h-[calc(100vh-300px)] overflow-auto px-5 py-[18px]">
+      <div className={embedded ? 'px-5 py-[18px]' : 'max-h-[calc(100vh-300px)] overflow-auto px-5 py-[18px]'}>
         {analyze.isPending ? (
           <div className="flex flex-col items-center gap-3 py-10 text-sm text-ink2">
             <Spinner />Membaca MoM dan transkrip…

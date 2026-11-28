@@ -8,7 +8,7 @@ import Overview from './pages/project/Overview'
 import Placeholder from './pages/Placeholder'
 import ProfilePage from './pages/Profile'
 import MeetingNotes from './pages/project/MeetingNotes'
-import MomPage from './pages/project/MomEditor'
+import MomPage from './pages/project/MomPageLazy'
 import DecisionHistory from './pages/project/DecisionHistory'
 import KnowledgeSearch from './pages/project/KnowledgeSearch'
 import AdminLayout from './pages/admin/AdminLayout'
@@ -29,9 +29,11 @@ export default function App() {
           <Route path="/proyek" element={<ProjectList />} />
           <Route path="/proyek/:id" element={<ProjectLayout />}>
             <Route index element={<Overview />} />
+            {/* Daftar MoM; :momId membuka side peek di atas daftar */}
             <Route path="mom" element={<MeetingNotes />} />
             <Route path="mom/baru" element={<MomPage />} />
-            <Route path="mom/:momId" element={<MomPage />} />
+            <Route path="mom/:momId" element={<MeetingNotes />} />
+            <Route path="mom/:momId/penuh" element={<MomPage />} />
             <Route path="keputusan" element={<DecisionHistory />} />
             <Route path="cari" element={<KnowledgeSearch />} />
             <Route path="handover" element={<Placeholder title="Handover" note="Segera hadir (Fase 2)." />} />

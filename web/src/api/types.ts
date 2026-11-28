@@ -140,7 +140,10 @@ export interface MomDetail {
   version: number
   participants: Participant[]
   scopeOfWork: SowRow[]
+  /** Teks polos, diturunkan server dari noteDoc (dipakai search & AI) */
   note: string
+  /** Dokumen kaya Tiptap/ProseMirror; struktur divalidasi server (richdoc.go) */
+  noteDoc: RichDoc
   transcript: string
   links: DocLink[]
   versions: MomVersionInfo[]
@@ -158,9 +161,18 @@ export interface MomInput {
   fathomUrl: string
   participants: string[]
   scopeOfWork: SowRow[]
-  note: string
+  noteDoc: RichDoc
   transcript: string
   links: { label: string; url: string }[]
+}
+
+/** Dokumen Tiptap/ProseMirror JSON (lihat api/internal/handler/richdoc.go) */
+export interface RichDoc {
+  type: string
+  attrs?: Record<string, unknown>
+  content?: RichDoc[]
+  text?: string
+  marks?: { type: string; attrs?: Record<string, unknown> }[]
 }
 
 export type WarningType = 'conflict' | 'no_reason' | 'no_due_date' | 'missing_from_mom'

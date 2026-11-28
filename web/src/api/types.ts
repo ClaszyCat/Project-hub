@@ -74,3 +74,23 @@ export interface ProjectDetail {
   canManage: boolean
   canContribute: boolean
 }
+
+export interface Lookups {
+  clients: string[]
+  services: string[]
+}
+
+/** Body POST /projects (name & client wajib) dan PATCH /projects/:id (semua opsional). */
+export interface ProjectInput {
+  name?: string
+  client?: string
+  description?: string
+  status?: ProjectStatus
+  visibility?: Visibility
+  services?: string[]
+}
+
+export interface MemberInput {
+  userId: number
+  role: ProjectRole
+}

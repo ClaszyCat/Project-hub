@@ -167,29 +167,13 @@ func (h *Handler) GetProject(c *fiber.Ctx) error {
 		d.ReviewCount = 0
 	}
 
-	// Anggota
-	rows, err := h.db.Query(ctx, `
-		SELECT u.id, u.name, m.role FROM project_members m JOIN users u ON u.id = m.user_id
-		WHERE m.project_id = $1 ORDER BY (m.role = 'pm') DESC, u.name`, id)
+	d.Members, err = h.queryMembers(c, id)
 	if err != nil {
-		return err
-	}
-	for rows.Next() {
-		var m Member
-		if err := rows.Scan(&m.ID, &m.Name, &m.Role); err != nil {
-			rows.Close()
-			return err
-		}
-		m.Initials = initials(m.Name)
-		d.Members = append(d.Members, m)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
 		return err
 	}
 
 	// Referensi dokumen tingkat proyek
-	rows, err = h.db.Query(ctx, `
+	rows, err := h.db.Query(ctx, `
 		SELECT id, label, url, kind FROM document_links
 		WHERE project_id = $1 AND mom_id IS NULL ORDER BY id`, id)
 	if err != nil {

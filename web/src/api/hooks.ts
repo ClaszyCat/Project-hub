@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './client'
 import type {
-  Lookups, Member, MemberInput, MomAnalysis, MomDetail, MomInput, MomSummary, ProjectDetail, ProjectInput,
+  ItemPatch, Lookups, Member, MemberInput, MomAnalysis, NewItem, MomDetail, MomInput, MomSummary, ProjectDetail, ProjectInput,
   ProjectListResponse, User,
 } from './types'
 
@@ -141,12 +141,13 @@ export function useMomAnalysis(momId: string | undefined, enabled: boolean) {
   })
 }
 
-export function useAnalyzeMom(momId: string, projectId: string) {
+/** Semua aksi di panel AI mengembalikan MomAnalysis terbaru; status MoM & angka review ikut di-refresh. */
+function useAnalysisMutation<V>(momId: string, projectId: string, fn: (v: V) => Promise<MomAnalysis>) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: () => api<MomAnalysis>(`/moms/${momId}/analyze`, { method: 'POST' }),
+    mutationFn: fn,
     onSuccess: (data) => qc.setQueryData(['analysis', momId], data),
-    // Gagal pun tetap tercatat di ai_runs, jadi status & daftar ikut di-refresh.
+    // Analisis yang gagal pun tercatat di ai_runs, jadi tetap refresh.
     onSettled: () => {
       qc.invalidateQueries({ queryKey: ['analysis', momId] })
       qc.invalidateQueries({ queryKey: ['mom', momId] })
@@ -155,4 +156,24 @@ export function useAnalyzeMom(momId: string, projectId: string) {
       qc.invalidateQueries({ queryKey: ['projects'] })
     },
   })
+}
+
+export function useAnalyzeMom(momId: string, projectId: string) {
+  return useAnalysisMutation<void>(momId, projectId, () =>
+    api<MomAnalysis>(`/moms/${momId}/analyze`, { method: 'POST' }))
+}
+
+export function usePatchItem(momId: string, projectId: string) {
+  return useAnalysisMutation<{ id: number; patch: ItemPatch }>(momId, projectId, ({ id, patch }) =>
+    api<MomAnalysis>(`/mom-items/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }))
+}
+
+export function useAddItem(momId: string, projectId: string) {
+  return useAnalysisMutation<NewItem>(momId, projectId, (body) =>
+    api<MomAnalysis>(`/moms/${momId}/items`, { method: 'POST', body: JSON.stringify(body) }))
+}
+
+export function usePublishMom(momId: string, projectId: string) {
+  return useAnalysisMutation<void>(momId, projectId, () =>
+    api<MomAnalysis>(`/moms/${momId}/publish`, { method: 'POST' }))
 }

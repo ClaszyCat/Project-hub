@@ -1,0 +1,273 @@
+package handler
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	"github.com/gofiber/fiber/v2"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/dipa/project-hub/api/internal/middleware"
+)
+
+// Alur review:
+//   suggested (dari AI) --Setujui/Edit--> approved --Terbitkan--> verified
+//                       --Tolak-------> rejected
+// Item manual dari PM langsung approved. Status verified HANYA lewat Terbitkan,
+// jadi AI tidak pernah memverifikasi sendiri.
+
+type itemPatch struct {
+	Status       *string `json:"status"` // suggested | approved | rejected
+	Title        *string `json:"title"`
+	Reason       *string `json:"reason"`
+	URL          *string `json:"url"`
+	SupersedesID *int64  `json:"supersedesId"`
+	// ClearSupersedes: hapus tautan "menggantikan" (JSON null tidak bisa dibedakan dari "tidak dikirim").
+	ClearSupersedes bool `json:"clearSupersedes"`
+}
+
+// PATCH /mom-items/:id — PM proyek/Admin.
+func (h *Handler) PatchMomItem(c *fiber.Ctx) error {
+	itemID, err := c.ParamsInt("id")
+	if err != nil || itemID <= 0 {
+		return fiber.NewError(fiber.StatusBadRequest, "ID item tidak valid")
+	}
+	ctx := c.UserContext()
+	var momID, projectID int64
+	var itemType, status string
+	err = h.db.QueryRow(ctx, `SELECT mom_id, project_id, type, status FROM mom_items WHERE id = $1`, itemID).
+		Scan(&momID, &projectID, &itemType, &status)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return fiber.NewError(fiber.StatusNotFound, "Item tidak ditemukan")
+	}
+	if err != nil {
+		return err
+	}
+	ref, err := h.loadMom(c, momID)
+	if err != nil {
+		return err
+	}
+	if !ref.access.CanManage() {
+		return fiber.NewError(fiber.StatusForbidden, "Hanya PM proyek atau Admin yang bisa mereview item")
+	}
+	if itemType == "action" {
+		return fiber.NewError(fiber.StatusBadRequest, "Action item diubah lewat Scope of Work di MoM")
+	}
+	if status == "verified" {
+		return fiber.NewError(fiber.StatusConflict, "Item sudah terverifikasi dan tidak bisa diubah")
+	}
+
+	var in itemPatch
+	if err := c.BodyParser(&in); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "Format request tidak valid")
+	}
+	if in.Status != nil && *in.Status != "suggested" && *in.Status != "approved" && *in.Status != "rejected" {
+		return fiber.NewError(fiber.StatusBadRequest, "Status harus suggested, approved, atau rejected")
+	}
+	if in.Title != nil {
+		*in.Title = strings.TrimSpace(*in.Title)
+		if *in.Title == "" {
+			return fiber.NewError(fiber.StatusBadRequest, "Judul item wajib diisi")
+		}
+	}
+	if in.Reason != nil {
+		*in.Reason = strings.TrimSpace(*in.Reason)
+	}
+	if in.URL != nil {
+		*in.URL = strings.TrimSpace(*in.URL)
+		if itemType == "reference" && !isHTTPURL(*in.URL) {
+			return fiber.NewError(fiber.StatusBadRequest, "Link harus diawali http:// atau https://")
+		}
+	}
+	if in.SupersedesID != nil {
+		if err := h.checkSupersedes(ctx, *in.SupersedesID, projectID, momID); err != nil {
+			return err
+		}
+	}
+
+	if _, err := h.db.Exec(ctx, `
+		UPDATE mom_items SET
+		  status        = COALESCE($2, status),
+		  title         = COALESCE($3, title),
+		  reason        = CASE WHEN $4::text IS NULL THEN reason ELSE NULLIF($4, '') END,
+		  url           = COALESCE($5, url),
+		  supersedes_id = CASE WHEN $7 THEN NULL ELSE COALESCE($6, supersedes_id) END
+		WHERE id = $1`,
+		itemID, in.Status, in.Title, in.Reason, in.URL, in.SupersedesID, in.ClearSupersedes); err != nil {
+		return err
+	}
+	return h.respondAnalysis(c, momID)
+}
+
+type newItem struct {
+	Type         string `json:"type"` // decision | reference
+	Title        string `json:"title"`
+	Reason       string `json:"reason"`
+	URL          string `json:"url"`
+	SupersedesID *int64 `json:"supersedesId"`
+}
+
+// POST /moms/:id/items — PM menambah keputusan/referensi manual (langsung approved).
+func (h *Handler) CreateMomItem(c *fiber.Ctx) error {
+	momID, err := momIDParam(c)
+	if err != nil {
+		return err
+	}
+	ref, err := h.loadMom(c, momID)
+	if err != nil {
+		return err
+	}
+	if !ref.access.CanManage() {
+		return fiber.NewError(fiber.StatusForbidden, "Hanya PM proyek atau Admin yang bisa menambah item")
+	}
+	var in newItem
+	if err := c.BodyParser(&in); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "Format request tidak valid")
+	}
+	in.Title = strings.TrimSpace(in.Title)
+	in.Reason = strings.TrimSpace(in.Reason)
+	in.URL = strings.TrimSpace(in.URL)
+	switch in.Type {
+	case "decision":
+		if in.Title == "" {
+			return fiber.NewError(fiber.StatusBadRequest, "Isi keputusan wajib diisi")
+		}
+		in.URL = ""
+	case "reference":
+		if !isHTTPURL(in.URL) {
+			return fiber.NewError(fiber.StatusBadRequest, "Link harus diawali http:// atau https://")
+		}
+		if in.Title == "" {
+			in.Title = in.URL
+		}
+		in.Reason, in.SupersedesID = "", nil
+	default:
+		return fiber.NewError(fiber.StatusBadRequest, "Jenis item harus decision atau reference")
+	}
+	ctx := c.UserContext()
+	if in.SupersedesID != nil {
+		if err := h.checkSupersedes(ctx, *in.SupersedesID, ref.projectID, momID); err != nil {
+			return err
+		}
+	}
+	if _, err := h.db.Exec(ctx, `
+		INSERT INTO mom_items (mom_id, mom_version_id, project_id, type, title, reason, url, supersedes_id, status, source)
+		SELECT m.id, v.id, m.project_id, $2, $3, NULLIF($4, ''), NULLIF($5, ''), $6, 'approved', 'manual'
+		FROM moms m JOIN mom_versions v ON v.mom_id = m.id AND v.version = m.current_version
+		WHERE m.id = $1`,
+		momID, in.Type, in.Title, in.Reason, in.URL, in.SupersedesID); err != nil {
+		return err
+	}
+	return h.respondAnalysis(c, momID)
+}
+
+// POST /moms/:id/publish — approved -> verified, Scope of Work -> action item, MoM -> published.
+func (h *Handler) PublishMom(c *fiber.Ctx) error {
+	momID, err := momIDParam(c)
+	if err != nil {
+		return err
+	}
+	ref, err := h.loadMom(c, momID)
+	if err != nil {
+		return err
+	}
+	if !ref.access.CanManage() {
+		return fiber.NewError(fiber.StatusForbidden, "Hanya PM proyek atau Admin yang bisa menerbitkan MoM")
+	}
+
+	ctx := c.UserContext()
+	uid := middleware.UserID(c)
+	err = pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM moms WHERE id = $1 FOR UPDATE`, momID); err != nil {
+			return err
+		}
+		var pending int
+		if err := tx.QueryRow(ctx,
+			`SELECT count(*) FROM mom_items WHERE mom_id = $1 AND status = 'suggested'`, momID).Scan(&pending); err != nil {
+			return err
+		}
+		if pending > 0 {
+			return fiber.NewError(fiber.StatusConflict, "Masih ada item hasil AI yang belum direview. Setujui atau tolak dulu.")
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE mom_items SET status = 'verified', verified_by = $2, verified_at = now()
+			WHERE mom_id = $1 AND status = 'approved'`, momID, uid); err != nil {
+			return err
+		}
+		if err := syncSowItems(ctx, tx, momID, uid); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `
+			UPDATE moms SET status = 'published', published_by = $2, published_at = now(), updated_at = now()
+			WHERE id = $1`, momID, uid)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	return h.respondAnalysis(c, momID)
+}
+
+// syncSowItems menyamakan action item (source='sow') dengan Scope of Work versi terbaru.
+// Baris yang sama (PIC + task) dipertahankan supaya centang "selesai" tidak hilang.
+func syncSowItems(ctx context.Context, tx pgx.Tx, momID, uid int64) error {
+	// 1. Hapus action item yang barisnya sudah tidak ada di SoW.
+	if _, err := tx.Exec(ctx, `
+		DELETE FROM mom_items i
+		USING moms m JOIN mom_versions v ON v.mom_id = m.id AND v.version = m.current_version
+		WHERE m.id = $1 AND i.mom_id = m.id AND i.source = 'sow'
+		  AND NOT EXISTS (
+		    SELECT 1 FROM jsonb_array_elements(v.scope_of_work) e
+		    WHERE (e->>'assigneeId')::bigint = i.assignee_id AND e->>'task' = i.title)`, momID); err != nil {
+		return err
+	}
+	// 2. Perbarui tenggat & versi untuk baris yang masih ada.
+	if _, err := tx.Exec(ctx, `
+		UPDATE mom_items i SET due_date = (e->>'dueDate')::date, mom_version_id = v.id
+		FROM moms m
+		JOIN mom_versions v ON v.mom_id = m.id AND v.version = m.current_version
+		CROSS JOIN LATERAL jsonb_array_elements(v.scope_of_work) e
+		WHERE m.id = $1 AND i.mom_id = m.id AND i.source = 'sow'
+		  AND (e->>'assigneeId')::bigint = i.assignee_id AND e->>'task' = i.title`, momID); err != nil {
+		return err
+	}
+	// 3. Tambah baris baru. Ditulis PM sendiri, jadi langsung verified.
+	_, err := tx.Exec(ctx, `
+		INSERT INTO mom_items (mom_id, mom_version_id, project_id, type, title, assignee_id, due_date,
+		                       status, source, verified_by, verified_at)
+		SELECT DISTINCT ON ((e->>'assigneeId')::bigint, e->>'task')
+		       m.id, v.id, m.project_id, 'action', e->>'task', (e->>'assigneeId')::bigint, (e->>'dueDate')::date,
+		       'verified', 'sow', $2, now()
+		FROM moms m
+		JOIN mom_versions v ON v.mom_id = m.id AND v.version = m.current_version
+		CROSS JOIN LATERAL jsonb_array_elements(v.scope_of_work) e
+		WHERE m.id = $1
+		  AND NOT EXISTS (
+		    SELECT 1 FROM mom_items i WHERE i.mom_id = m.id AND i.source = 'sow'
+		      AND i.assignee_id = (e->>'assigneeId')::bigint AND i.title = e->>'task')`, momID, uid)
+	return err
+}
+
+// checkSupersedes: keputusan yang digantikan harus keputusan terverifikasi di proyek yang sama, dari MoM lain.
+func (h *Handler) checkSupersedes(ctx context.Context, oldID, projectID, momID int64) error {
+	var ok bool
+	if err := h.db.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM mom_items WHERE id = $1 AND project_id = $2 AND mom_id <> $3
+		               AND type = 'decision' AND status = 'verified')`,
+		oldID, projectID, momID).Scan(&ok); err != nil {
+		return err
+	}
+	if !ok {
+		return fiber.NewError(fiber.StatusBadRequest, "Keputusan yang digantikan tidak valid")
+	}
+	return nil
+}
+
+func (h *Handler) respondAnalysis(c *fiber.Ctx, momID int64) error {
+	a, err := h.queryAnalysis(c.UserContext(), momID)
+	if err != nil {
+		return err
+	}
+	return c.JSON(a)
+}

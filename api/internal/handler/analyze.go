@@ -26,7 +26,7 @@ type MomItem struct {
 	Title        string     `json:"title"`
 	Reason       string     `json:"reason"`
 	URL          string     `json:"url"`
-	Status       string     `json:"status"` // suggested | verified | rejected
+	Status       string     `json:"status"` // suggested | approved | verified | rejected
 	Source       string     `json:"source"` // ai | manual
 	SupersedesID *int64     `json:"supersedesId"`
 	Supersedes   *string    `json:"supersedes"` // judul keputusan lama
@@ -43,10 +43,18 @@ type AIRunInfo struct {
 	Version       int       `json:"version"` // versi MoM yang dianalisis
 }
 
+type PastDecisionOption struct {
+	ID       int64  `json:"id"`
+	Title    string `json:"title"`
+	MomTitle string `json:"momTitle"`
+}
+
 type MomAnalysis struct {
 	Items    []MomItem    `json:"items"`
 	Warnings []ai.Warning `json:"warnings"`
 	LastRun  *AIRunInfo   `json:"lastRun"`
+	// Pilihan "menggantikan keputusan" saat PM mengedit/menambah keputusan.
+	PastDecisions []PastDecisionOption `json:"pastDecisions"`
 }
 
 // GET /moms/:id/analysis — hasil analisis terakhir + item review. PM proyek/Admin.
@@ -139,10 +147,14 @@ func (h *Handler) AnalyzeMom(c *fiber.Ctx) error {
 			DELETE FROM mom_items WHERE mom_id = $1 AND source = 'ai' AND status = 'suggested'`, momID); err != nil {
 			return err
 		}
+		// Saran yang sama dengan item yang sudah direview (judul/URL sama) dilewati,
+		// supaya PM tidak mereview hal yang sama dua kali.
 		for _, d := range out.Decisions {
 			if _, err := tx.Exec(ctx, `
 				INSERT INTO mom_items (mom_id, mom_version_id, project_id, type, title, reason, supersedes_id, source)
-				VALUES ($1, $2, $3, 'decision', $4, NULLIF($5, ''), $6, 'ai')`,
+				SELECT $1, $2, $3, 'decision', $4, NULLIF($5, ''), $6, 'ai'
+				WHERE NOT EXISTS (SELECT 1 FROM mom_items WHERE mom_id = $1 AND type = 'decision'
+				                  AND lower(title) = lower($4))`,
 				momID, versionID, ref.projectID, d.Title, d.Reason, d.ConflictsWithID); err != nil {
 				return err
 			}
@@ -150,7 +162,8 @@ func (h *Handler) AnalyzeMom(c *fiber.Ctx) error {
 		for _, r := range out.References {
 			if _, err := tx.Exec(ctx, `
 				INSERT INTO mom_items (mom_id, mom_version_id, project_id, type, title, url, source)
-				VALUES ($1, $2, $3, 'reference', $4, $5, 'ai')`,
+				SELECT $1, $2, $3, 'reference', $4, $5, 'ai'
+				WHERE NOT EXISTS (SELECT 1 FROM mom_items WHERE mom_id = $1 AND type = 'reference' AND url = $5)`,
 				momID, versionID, ref.projectID, r.Label, r.URL); err != nil {
 				return err
 			}
@@ -257,7 +270,7 @@ func computeWarnings(in ai.Input, out ai.Output) []ai.Warning {
 }
 
 func (h *Handler) queryAnalysis(ctx context.Context, momID int64) (*MomAnalysis, error) {
-	a := &MomAnalysis{Items: []MomItem{}, Warnings: []ai.Warning{}}
+	a := &MomAnalysis{Items: []MomItem{}, Warnings: []ai.Warning{}, PastDecisions: []PastDecisionOption{}}
 
 	var run AIRunInfo
 	var warnings []byte
@@ -310,6 +323,30 @@ func (h *Handler) queryAnalysis(ctx context.Context, momID int64) (*MomAnalysis,
 			return nil, err
 		}
 		a.Items = append(a.Items, it)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+
+	rows, err = h.db.Query(ctx, `
+		SELECT i.id, i.title, mo.title
+		FROM mom_items i JOIN moms mo ON mo.id = i.mom_id
+		WHERE i.project_id = (SELECT project_id FROM moms WHERE id = $1) AND i.mom_id <> $1
+		  AND i.type = 'decision' AND i.status = 'verified'
+		  AND NOT EXISTS (SELECT 1 FROM mom_items n WHERE n.supersedes_id = i.id AND n.status = 'verified')
+		ORDER BY i.verified_at DESC NULLS LAST
+		LIMIT $2`, momID, pastDecisionLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p PastDecisionOption
+		if err := rows.Scan(&p.ID, &p.Title, &p.MomTitle); err != nil {
+			return nil, err
+		}
+		a.PastDecisions = append(a.PastDecisions, p)
 	}
 	return a, rows.Err()
 }

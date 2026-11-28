@@ -10,7 +10,11 @@ import MeetingNotes from './pages/project/MeetingNotes'
 import MomPage from './pages/project/MomEditor'
 import DecisionHistory from './pages/project/DecisionHistory'
 import KnowledgeSearch from './pages/project/KnowledgeSearch'
-import Settings from './pages/Settings'
+import AdminLayout from './pages/admin/AdminLayout'
+import AdminOverview from './pages/admin/AdminOverview'
+import AdminUsers from './pages/admin/AdminUsers'
+import AISettings from './pages/admin/AISettings'
+import AdminInvites from './pages/admin/AdminInvites'
 
 export default function App() {
   return (
@@ -30,7 +34,13 @@ export default function App() {
             <Route path="cari" element={<KnowledgeSearch />} />
             <Route path="handover" element={<Placeholder title="Handover" note="Segera hadir (Fase 2)." />} />
           </Route>
-          <Route path="/pengaturan" element={<Settings />} />
+          <Route path="/dashboard/admin" element={<AdminLayout />}>
+            <Route index element={<AdminOverview />} />
+            <Route path="user" element={<AdminUsers />} />
+            <Route path="ai" element={<AISettings />} />
+            <Route path="undangan" element={<AdminInvites />} />
+          </Route>
+          <Route path="/pengaturan" element={<Navigate to="/dashboard/admin/ai" replace />} />
           <Route path="/panduan" element={<Placeholder title="Panduan" note="Cara menulis MoM yang baik." />} />
         </Route>
       </Route>

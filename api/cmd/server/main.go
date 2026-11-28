@@ -72,6 +72,8 @@ func main() {
 	api.Post("/moms/:id/publish", auth, h.PublishMom)
 
 	// Admin
+	api.Get("/admin/overview", auth, h.AdminOverview)
+	api.Get("/admin/users", auth, h.AdminListUsers)
 	api.Get("/admin/settings/llm", auth, h.GetLLMSettings)
 	api.Put("/admin/settings/llm", auth, h.PutLLMSettings)
 	api.Post("/admin/settings/llm/models", auth, h.TestLLMSettings)

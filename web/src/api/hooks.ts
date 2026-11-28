@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './client'
 import type {
-  ActionItem, DocLink, HistoryDecision, ItemPatch, LLMSettings, LLMSettingsInput, SearchHit, Lookups, Member, MemberInput, MomAnalysis, NewItem, MomDetail, MomInput, MomSummary, ProjectDetail, ProjectInput,
+  ActionItem, AdminOverview, AdminUser, DocLink, HistoryDecision, ItemPatch, LLMSettings, LLMSettingsInput, SearchHit, Lookups, Member, MemberInput, MomAnalysis, NewItem, MomDetail, MomInput, MomSummary, ProjectDetail, ProjectInput,
   ProjectListResponse, User,
 } from './types'
 
@@ -272,5 +272,17 @@ export function useTestLLM() {
       api<{ baseUrl: string; models: string[]; note: string }>('/admin/settings/llm/models', {
         method: 'POST', body: JSON.stringify(body),
       }),
+  })
+}
+
+export function useAdminOverview() {
+  return useQuery({ queryKey: ['admin', 'overview'], queryFn: () => api<AdminOverview>('/admin/overview') })
+}
+
+export function useAdminUsers() {
+  return useQuery({
+    queryKey: ['admin', 'users'],
+    queryFn: () => api<{ users: AdminUser[] }>('/admin/users'),
+    select: (d) => d.users,
   })
 }

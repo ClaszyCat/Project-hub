@@ -281,3 +281,27 @@ export interface LLMSettingsInput {
   /** undefined = tidak diubah, "" = hapus */
   apiKey?: string
 }
+
+/** GET /admin/overview */
+export interface AdminOverview {
+  users: { total: number; admin: number; pm: number; staf: number }
+  projects: { total: number; aktif: number; restricted: number }
+  moms: { draft: number; review: number; published: number }
+  pendingItems: number
+  ai: { configured: boolean; runs7d: number; failed7d: number; lastRunAt: string | null }
+  recent: AdminActivity[]
+}
+
+export interface AdminActivity {
+  kind: 'mom_published' | 'ai_run' | 'ai_failed' | 'project_created'
+  title: string
+  project: string
+  actor: string
+  at: string
+}
+
+/** GET /admin/users */
+export interface AdminUser extends User {
+  projects: { id: number; name: string; role: ProjectRole }[]
+  createdAt: string
+}

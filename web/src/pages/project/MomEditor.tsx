@@ -196,7 +196,7 @@ function MomForm({
       {save.error && <div className="mb-[18px]"><ErrorBox message={save.error.message} /></div>}
 
       <div className={peek ? 'flex flex-col gap-[18px]' : 'grid grid-cols-1 items-start gap-[22px] xl:grid-cols-[minmax(0,1fr)_400px]'}>
-        <Card className={peek ? 'px-6 py-6' : 'px-[30px] py-7'}>
+        <Card className={peek ? 'px-4 py-5 sm:px-6 sm:py-6' : 'px-4 py-5 sm:px-[30px] sm:py-7'}>
           <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-[1fr_200px]">
             <Labeled label="Judul">
               <input className={fieldClass} value={title} onChange={(e) => setTitle(e.target.value)} required
@@ -226,19 +226,19 @@ function MomForm({
 
           <Labeled label="Scope of Work" hint="per orang, satu baris satu task">
             {sow.map((r, i) => (
-              <div key={i} className="mb-2 grid grid-cols-[minmax(110px,160px)_1fr_minmax(120px,150px)_28px] items-center gap-2">
-                <select className={fieldClass} value={r.assigneeId ?? ''} aria-label="PIC"
+              <div key={i} className="mb-2 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_40px] items-center gap-2 rounded-2xl border border-line p-2 md:grid-cols-[minmax(110px,160px)_1fr_minmax(130px,150px)_40px] md:rounded-none md:border-0 md:p-0">
+                <select className={`${fieldClass} md:order-1`} value={r.assigneeId ?? ''} aria-label="PIC"
                   onChange={(e) => setSowRow(i, { assigneeId: e.target.value || null })}>
                   <option value="">PIC…</option>
                   {project.members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                 </select>
-                <input className={fieldClass} value={r.task} placeholder="Task" aria-label="Task"
+                <input className={`${fieldClass} order-last col-span-3 md:order-2 md:col-span-1`} value={r.task} placeholder="Task" aria-label="Task"
                   onChange={(e) => setSowRow(i, { task: e.target.value })} />
                 <input type="date" aria-label="Tenggat"
-                  className={`${fieldClass} ${r.task && !r.dueDate ? 'border-warn' : ''}`}
+                  className={`${fieldClass} md:order-3 ${r.task && !r.dueDate ? 'border-warn' : ''}`}
                   title={r.task && !r.dueDate ? 'Task belum punya tenggat' : undefined}
                   value={r.dueDate ?? ''} onChange={(e) => setSowRow(i, { dueDate: e.target.value || null })} />
-                <button type="button" aria-label="Hapus baris" className="text-xl text-ink3 hover:text-bad"
+                <button type="button" aria-label="Hapus baris" className="grid h-10 w-10 place-items-center rounded-full text-xl text-ink3 hover:bg-soft hover:text-bad md:order-4"
                   onClick={() => setSow((rows) => rows.filter((_, j) => j !== i))}>×</button>
               </div>
             ))}
@@ -252,7 +252,7 @@ function MomForm({
               placeholder="Keputusan, alasan, dan hal penting dari meeting…" />
           </Labeled>
 
-          <div className="mb-5 rounded-[20px] bg-soft px-5 py-[18px]">
+          <div className="mb-5 rounded-[20px] bg-soft px-4 py-4 sm:px-5 sm:py-[18px]">
             <div className="mb-3 flex items-center gap-2 font-semibold"><IconVideo />Fathom</div>
             <Labeled label="Link rekaman">
               <input type="url" className={fieldClass} value={fathomUrl}
@@ -266,12 +266,12 @@ function MomForm({
 
           <Labeled label="File pendukung" last>
             {links.map((l, i) => (
-              <div key={i} className="mb-2 grid grid-cols-[180px_1fr_28px] items-center gap-2">
+              <div key={i} className="mb-2 grid grid-cols-[minmax(0,1fr)_40px] items-center gap-2 sm:grid-cols-[minmax(120px,180px)_1fr_40px]">
                 <input className={fieldClass} value={l.label} placeholder="Label" aria-label="Label link"
                   onChange={(e) => setLinks((ls) => ls.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
-                <input type="url" className={fieldClass} value={l.url} placeholder="https://" aria-label="URL"
+                <input type="url" className={`${fieldClass} order-last col-span-2 sm:order-none sm:col-span-1`} value={l.url} placeholder="https://" aria-label="URL"
                   onChange={(e) => setLinks((ls) => ls.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)))} />
-                <button type="button" aria-label="Hapus link" className="text-xl text-ink3 hover:text-bad"
+                <button type="button" aria-label="Hapus link" className="grid h-10 w-10 place-items-center rounded-full text-xl text-ink3 hover:bg-soft hover:text-bad"
                   onClick={() => setLinks((ls) => ls.filter((_, j) => j !== i))}>×</button>
               </div>
             ))}

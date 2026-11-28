@@ -10,7 +10,6 @@ import ProfilePage from './pages/Profile'
 import MeetingNotes from './pages/project/MeetingNotes'
 import MomPage from './pages/project/MomPageLazy'
 import DecisionHistory from './pages/project/DecisionHistory'
-import KnowledgeSearch from './pages/project/KnowledgeSearch'
 import AdminLayout from './pages/admin/AdminLayout'
 import AdminOverview from './pages/admin/AdminOverview'
 import AdminUsers from './pages/admin/AdminUsers'
@@ -35,7 +34,6 @@ export default function App() {
             <Route path="mom/:momId" element={<MeetingNotes />} />
             <Route path="mom/:momId/penuh" element={<MomPage />} />
             <Route path="keputusan" element={<DecisionHistory />} />
-            <Route path="cari" element={<KnowledgeSearch />} />
             <Route path="handover" element={<Placeholder title="Handover" note="Segera hadir (Fase 2)." />} />
           </Route>
           <Route path="/profil" element={<ProfilePage />} />

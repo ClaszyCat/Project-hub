@@ -250,18 +250,6 @@ export interface HistoryDecision extends Decision {
   supersededAt: string | null
 }
 
-export interface SearchHit {
-  kind: 'decision' | 'action' | 'mom'
-  id: string
-  title: string
-  /** Potongan teks; kata yang cocok diapit [[ ]] */
-  snippet: string
-  momId: string
-  momTitle: string
-  date: string | null
-  superseded: boolean
-}
-
 export interface ActionItem {
   id: string
   title: string

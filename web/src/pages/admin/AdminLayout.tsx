@@ -19,7 +19,7 @@ export default function AdminLayout() {
     <>
       <div className="mb-7">
         <div className="eyebrow">Admin</div>
-        <h1 className="mb-1.5 mt-2.5 text-[42px] font-semibold tracking-tight">{page.label}</h1>
+        <h1 className="page-title">{page.label}</h1>
         <div className="text-ink2">{page.desc}</div>
       </div>
       <Outlet />

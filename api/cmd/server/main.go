@@ -100,7 +100,6 @@ func main() {
 
 	// Decision History, search, action item, link
 	api.Get("/projects/:id/decisions", auth, h.ListDecisions)
-	api.Get("/projects/:id/search", auth, h.SearchProject)
 	api.Get("/projects/:id/actions", auth, h.ListActions)
 	api.Patch("/mom-items/:id/done", auth, h.SetActionDone)
 	api.Post("/projects/:id/links", auth, h.CreateLink)

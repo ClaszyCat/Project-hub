@@ -61,22 +61,24 @@ export default function SidePeek({
       >
         <div className="flex h-14 shrink-0 items-center gap-1 border-b border-line px-3">
           <button type="button" onClick={onClose} aria-label="Tutup panel" title="Tutup (Esc)"
-            className="grid h-9 w-9 place-items-center rounded-full text-ink2 hover:bg-soft hover:text-ink">
+            className="grid h-10 w-10 place-items-center rounded-full text-ink2 hover:bg-soft hover:text-ink">
             <IconX size={18} />
           </button>
           {onOpenFull && (
-            <button type="button" onClick={onOpenFull} title="Buka halaman penuh"
-              className="flex h-9 items-center gap-1.5 rounded-full px-3 text-[13.5px] text-ink2 hover:bg-soft hover:text-ink">
-              <span className="-rotate-45"><IconArrow size={15} /></span>Halaman penuh
+            <button type="button" onClick={onOpenFull} title="Buka halaman penuh" aria-label="Buka halaman penuh"
+              className="flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-full px-2.5 text-[13.5px] text-ink2 hover:bg-soft hover:text-ink sm:px-3">
+              <span className="-rotate-45"><IconArrow size={15} /></span><span className="hidden sm:inline">Halaman penuh</span>
             </button>
           )}
-          <span className="min-w-0 flex-1 truncate px-2 text-center text-[13.5px] text-ink3">{title}</span>
-          <button type="button" onClick={copyLink} title="Salin link"
-            className="flex h-9 items-center gap-1.5 rounded-full px-3 text-[13.5px] text-ink2 hover:bg-soft hover:text-ink">
-            <IconLink size={15} />{copied ? 'Tersalin' : 'Salin link'}
+          <span className="min-w-0 flex-1 truncate px-2 text-center text-[13.5px] text-ink3">
+            <span className="hidden sm:inline">{title}</span>
+          </span>
+          <button type="button" onClick={copyLink} title="Salin link" aria-label={copied ? 'Link tersalin' : 'Salin link'}
+            className="flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-full px-2.5 text-[13.5px] text-ink2 hover:bg-soft hover:text-ink sm:px-3">
+            <IconLink size={15} /><span className={copied ? '' : 'hidden sm:inline'}>{copied ? 'Tersalin' : 'Salin link'}</span>
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-6 sm:px-8">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4 pb-[max(16px,env(safe-area-inset-bottom))] sm:px-8 sm:py-6">{children}</div>
       </div>
     </div>
   )

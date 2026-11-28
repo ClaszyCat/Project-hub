@@ -28,7 +28,7 @@ export default function Modal({
       style={{ maxWidth: width }}
     >
       {open && (
-        <div className="px-8 py-7">
+        <div className="px-5 py-6 sm:px-8 sm:py-7">
           <div className="mb-5 flex items-center justify-between gap-4">
             <h2 className="text-[22px] font-semibold tracking-tight">{title}</h2>
             <button onClick={onClose} aria-label="Tutup" className="rounded-full px-2 text-xl text-ink3 hover:text-ink">

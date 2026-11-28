@@ -110,7 +110,7 @@ function Tool({
       disabled={disabled}
       // onMouseDown supaya seleksi di editor tidak hilang sebelum perintah dijalankan
       onMouseDown={(e) => { e.preventDefault(); onClick() }}
-      className={`grid h-8 min-w-8 place-items-center rounded-lg px-1.5 text-[13px] disabled:opacity-30 ${
+      className={`grid h-10 min-w-10 place-items-center rounded-lg px-1.5 text-[13px] disabled:opacity-30 sm:h-8 sm:min-w-8 ${
         active ? 'bg-ink text-bg' : 'text-ink2 hover:bg-soft hover:text-ink'
       }`}
     >
@@ -150,7 +150,7 @@ function Toolbar({ editor }: { editor: Editor }) {
     <div className="sticky top-0 z-[1] flex flex-wrap items-center gap-0.5 border-b border-line bg-panel px-2 py-1.5" role="toolbar" aria-label="Format Note">
       <select
         aria-label="Ukuran teks"
-        className="mr-1 h-8 rounded-lg border border-line bg-panel pl-2 text-[13px] text-ink"
+        className="mr-1 h-10 rounded-lg border border-line bg-panel pl-2 text-[13px] text-ink sm:h-8"
         value={currentLevel(editor)}
         onChange={(e) => setLevel(editor, e.target.value as Level)}
       >

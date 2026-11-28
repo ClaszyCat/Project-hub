@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { api } from './client'
 import type {
   AIRunRow, AIRunStats, ServiceProject,
-  GlobalHit, ServiceAdmin, Profile, ProfileInput, ActionItem, DocLink, HistoryDecision, ItemPatch, LLMSettings, LLMSettingsInput, SearchHit, Lookups, Member, MemberInput, MomAnalysis, NewItem, MomDetail, MomInput, MomSummary, ProjectDetail, ProjectInput, AdminOverview, AdminUser,
+  GlobalHit, ServiceAdmin, Profile, ProfileInput, ActionItem, DocLink, HistoryDecision, ItemPatch, LLMSettings, LLMSettingsInput, Lookups, Member, MemberInput, MomAnalysis, NewItem, MomDetail, MomInput, MomSummary, ProjectDetail, ProjectInput, AdminOverview, AdminUser,
   ProjectListResponse, User,
 } from './types'
 
@@ -131,7 +131,6 @@ export function useSaveMom(projectId: string, momId?: string) {
       qc.invalidateQueries({ queryKey: ['mom'] })
       qc.invalidateQueries({ queryKey: ['projects'] })
       qc.invalidateQueries({ queryKey: ['actions', projectId] })
-      qc.invalidateQueries({ queryKey: ['search', projectId] })
     },
   })
 }
@@ -159,7 +158,6 @@ function useAnalysisMutation<V>(momId: string, projectId: string, fn: (v: V) => 
       qc.invalidateQueries({ queryKey: ['projects'] })
       qc.invalidateQueries({ queryKey: ['decisions', projectId] })
       qc.invalidateQueries({ queryKey: ['actions', projectId] })
-      qc.invalidateQueries({ queryKey: ['search', projectId] })
     },
   })
 }
@@ -190,17 +188,6 @@ export function useDecisions(projectId: string | undefined) {
     queryFn: () => api<{ decisions: HistoryDecision[] }>(`/projects/${projectId}/decisions`),
     select: (d) => d.decisions,
     enabled: !!projectId,
-  })
-}
-
-export function useSearch(projectId: string | undefined, q: string) {
-  const term = q.trim()
-  return useQuery({
-    queryKey: ['search', projectId, term],
-    queryFn: () => api<{ hits: SearchHit[] }>(`/projects/${projectId}/search?q=${encodeURIComponent(term)}`),
-    select: (d) => d.hits,
-    enabled: !!projectId && term.length >= 2,
-    placeholderData: keepPreviousData,
   })
 }
 

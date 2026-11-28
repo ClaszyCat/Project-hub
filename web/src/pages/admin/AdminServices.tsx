@@ -58,7 +58,7 @@ export default function AdminServices() {
   return (
     <div className="grid grid-cols-1 items-start gap-[22px] xl:grid-cols-[minmax(0,1fr)_400px]">
       <div className="flex min-w-0 flex-col gap-[22px]">
-        <Card className="px-[30px] py-[22px]">
+        <Card className="px-5 py-5 sm:px-[30px] sm:py-[22px]">
           <form onSubmit={add} className="flex flex-wrap items-center gap-2.5">
             <input className={`${fieldClass} min-w-[220px] flex-1`} value={name} onChange={(e) => setName(e.target.value)}
               placeholder="Nama layanan baru, mis. Illustration" maxLength={60} aria-label="Nama layanan baru" />
@@ -147,12 +147,12 @@ function ServiceRow({
   }
 
   return (
-    <div className={`flex items-center gap-3 border-t border-line px-6 py-2.5 ${selected ? 'bg-soft' : 'hover:bg-soft/60'}`}>
+    <div className={`flex flex-wrap items-center gap-2 border-t border-line px-4 py-2.5 sm:gap-3 sm:px-6 ${selected ? 'bg-soft' : 'hover:bg-soft/60'}`}>
       {!s.archivedAt && (
         <div className="flex flex-col">
-          <button type="button" className="px-1 text-[11px] leading-none text-ink3 hover:text-ink disabled:opacity-20"
+          <button type="button" className="grid h-6 w-8 place-items-center text-[11px] leading-none text-ink3 hover:text-ink disabled:opacity-20"
             disabled={!onMoveUp || busy} onClick={onMoveUp} aria-label={`Naikkan ${s.name}`}>▲</button>
-          <button type="button" className="px-1 text-[11px] leading-none text-ink3 hover:text-ink disabled:opacity-20"
+          <button type="button" className="grid h-6 w-8 place-items-center text-[11px] leading-none text-ink3 hover:text-ink disabled:opacity-20"
             disabled={!onMoveDown || busy} onClick={onMoveDown} aria-label={`Turunkan ${s.name}`}>▼</button>
         </div>
       )}

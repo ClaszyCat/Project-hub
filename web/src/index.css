@@ -56,6 +56,8 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
+/* Pengaman: tidak ada geser samping di level halaman. Tabel lebar punya wadah gulirnya sendiri. */
+body { overflow-x: clip; }
 
 .eyebrow {
   font-size: 12px;
@@ -171,4 +173,14 @@ select option {
 .peek-panel { animation: peek-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
 @media (prefers-reduced-motion: reduce) {
   .peek-backdrop, .peek-panel { animation: none; }
+}
+
+/* Judul halaman: 28px di HP, naik bertahap sampai 42px di layar lebar. */
+.page-title {
+  margin: 10px 0 6px;
+  font-size: clamp(28px, 4.2vw + 12px, 42px);
+  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
 }

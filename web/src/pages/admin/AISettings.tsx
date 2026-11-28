@@ -69,7 +69,7 @@ function LLMForm({ current }: { current: LLMSettings }) {
   const models = test.data?.models ?? []
 
   return (
-    <Card className="px-[30px] py-[26px]">
+    <Card className="px-5 py-5 sm:px-[30px] sm:py-[26px]">
       <SectionLabel
         right={
           current.source === 'database' ? <Pill tone="info">Diatur Admin</Pill>
@@ -105,7 +105,7 @@ function LLMForm({ current }: { current: LLMSettings }) {
           <div className="lg:col-span-2">
             <FieldBlock label="Model" hint="Otomatis = model pertama dari GET /models. Tes koneksi untuk memuat daftar.">
               <div className="flex flex-wrap gap-2.5">
-                <select className={`${fieldClass} min-w-[240px] flex-1`} value={model} onChange={(e) => setModel(e.target.value)}>
+                <select className={`${fieldClass} min-w-0 flex-1 basis-[220px]`} value={model} onChange={(e) => setModel(e.target.value)}>
                   <option value="">Otomatis</option>
                   {model && !models.includes(model) && <option value={model}>{model}</option>}
                   {models.map((m) => <option key={m} value={m}>{m}</option>)}

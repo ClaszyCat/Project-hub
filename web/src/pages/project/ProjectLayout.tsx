@@ -11,7 +11,6 @@ const TABS = [
   { to: '', label: 'Overview', end: true },
   { to: 'mom', label: 'Meeting Notes' },
   { to: 'keputusan', label: 'Decision History' },
-  { to: 'cari', label: 'Knowledge Search' },
   { to: 'handover', label: 'Handover', soon: true },
 ]
 
@@ -29,10 +28,10 @@ export default function ProjectLayout() {
         <Link to="/proyek" className="hover:text-ink">Proyek</Link> › <span className="font-medium text-ink">{p.name}</span>
       </div>
 
-      <div className="mb-6 flex items-end justify-between gap-5">
-        <div>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-x-5 gap-y-4">
+        <div className="min-w-0">
           <div className="eyebrow">Proyek</div>
-          <h1 className="mb-1.5 mt-2.5 flex flex-wrap items-center gap-3.5 text-[42px] font-semibold tracking-tight">
+          <h1 className="page-title flex flex-wrap items-center gap-x-3.5 gap-y-2">
             {p.name}
             <Pill dot tone={statusTone[p.status]}>{statusLabel[p.status]}</Pill>
             {p.visibility === 'internal' ? (
@@ -44,13 +43,17 @@ export default function ProjectLayout() {
           <div className="text-ink2">Klien · {p.client}</div>
         </div>
 
-        <div className="flex flex-wrap gap-2.5">
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:gap-2.5">
           {p.canManage ? (
             <>
-              <button className={buttonClass()} onClick={() => setModal('members')}><IconUsers />Kelola anggota</button>
-              <button className={buttonClass()} onClick={() => setModal('edit')}><IconPen />Edit proyek</button>
+              <button className={`${buttonClass()} flex-1 justify-center sm:flex-none`} onClick={() => setModal('members')}>
+                <IconUsers /><span className="sm:hidden">Anggota</span><span className="hidden sm:inline">Kelola anggota</span>
+              </button>
+              <button className={`${buttonClass()} flex-1 justify-center sm:flex-none`} onClick={() => setModal('edit')}>
+                <IconPen /><span className="sm:hidden">Edit</span><span className="hidden sm:inline">Edit proyek</span>
+              </button>
               {/* Masukan #5: Buat MoM jadi aksi utama untuk PM/Admin */}
-              <Link to="mom/baru" className={buttonClass('dark')}><IconPlus />Buat MoM</Link>
+              <Link to="mom/baru" className={`${buttonClass('dark')} w-full justify-center sm:w-auto`}><IconPlus />Buat MoM</Link>
             </>
           ) : p.myRole ? (
             <Pill><IconUsers size={14} />Anda anggota proyek ini</Pill>
@@ -58,14 +61,16 @@ export default function ProjectLayout() {
         </div>
       </div>
 
-      <div className="mb-6 inline-flex flex-wrap gap-0.5 rounded-full bg-soft p-[5px]">
+      {/* Di layar sempit tab digulir menyamping, tidak turun baris */}
+      <div className="-mx-4 mb-6 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+      <div className="inline-flex gap-0.5 whitespace-nowrap rounded-full bg-soft p-[5px]">
         {TABS.map((t) => (
           <NavLink
             key={t.label}
             to={t.to}
             end={t.end}
             className={({ isActive }) =>
-              `flex items-center gap-2 rounded-full px-5 py-2 text-[14.5px] ${
+              `flex min-h-10 items-center gap-2 rounded-full px-4 py-2 text-[14px] sm:px-5 sm:text-[14.5px] ${
                 isActive ? 'bg-panel font-medium text-ink shadow-sm' : 'text-ink2'
               }`
             }
@@ -74,6 +79,7 @@ export default function ProjectLayout() {
             {t.soon && <Pill tone="info">Segera</Pill>}
           </NavLink>
         ))}
+      </div>
       </div>
 
       <Outlet />

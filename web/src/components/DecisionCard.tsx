@@ -4,7 +4,7 @@ import type { Decision } from '../api/types'
 import { shortDate } from '../lib/format'
 import { IconCheck, IconDoc } from './icons'
 
-/** Kartu keputusan terverifikasi. Dipakai Overview, Decision History, dan Knowledge Search. */
+/** Kartu keputusan terverifikasi. Dipakai Overview dan Decision History. */
 export default function DecisionCard({
   d, superseded, note, className = 'mb-3.5',
 }: {

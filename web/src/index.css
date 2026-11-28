@@ -56,3 +56,17 @@ body {
   text-transform: uppercase;
   color: var(--color-ink2);
 }
+
+/* Animasi ganti tema (lib/theme.ts): matikan crossfade bawaan; tampilan baru dibuka
+   dengan lingkaran dari JS, tampilan lama diam di bawahnya. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(root) {
+  z-index: 1;
+}
+::view-transition-new(root) {
+  z-index: 2;
+}

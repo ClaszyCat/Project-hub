@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from './client'
+import { api, ApiError } from './client'
 import type {
+  Attachment,
   AIRunRow, AIRunStats, ServiceProject,
   GlobalHit, ServiceAdmin, Profile, ProfileInput, ActionItem, DocLink, HistoryDecision, ItemPatch, LLMSettings, LLMSettingsInput, Lookups, Member, MemberInput, MomAnalysis, NewItem, MomDetail, MomInput, MomSummary, ProjectDetail, ProjectInput, AdminOverview, AdminUser,
   ProjectListResponse, User,
@@ -389,5 +390,39 @@ export function useServiceCoverage() {
   return useQuery({
     queryKey: ['admin', 'service-coverage'],
     queryFn: () => api<{ totalProjects: number; withoutService: ServiceProject[] }>('/admin/services/coverage'),
+  })
+}
+
+export function useAttachments(momId: string | undefined) {
+  return useQuery({
+    queryKey: ['attachments', momId],
+    queryFn: () => api<{ attachments: Attachment[] }>(`/moms/${momId}/attachments`),
+    select: (d) => d.attachments,
+    enabled: !!momId,
+  })
+}
+
+/** Upload multipart: fetch langsung karena api() selalu mengirim JSON. */
+export function useUploadAttachment(momId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ file, caption }: { file: Blob & { name?: string }; caption?: string }) => {
+      const fd = new FormData()
+      fd.append('file', file, file.name ?? 'foto.jpg')
+      if (caption) fd.append('caption', caption)
+      const res = await fetch(`/api/v1/moms/${momId}/attachments`, { method: 'POST', body: fd, credentials: 'include' })
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) throw new ApiError(res.status, body?.error ?? 'Gagal mengunggah foto')
+      return body as { attachments: Attachment[] }
+    },
+    onSuccess: (d) => qc.setQueryData(['attachments', momId], d),
+  })
+}
+
+export function useDeleteAttachment(momId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api<{ attachments: Attachment[] }>(`/attachments/${id}`, { method: 'DELETE' }),
+    onSuccess: (d) => qc.setQueryData(['attachments', momId], d),
   })
 }

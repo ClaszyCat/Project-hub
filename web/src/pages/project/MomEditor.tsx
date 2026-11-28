@@ -10,6 +10,7 @@ import { longDate, momStatusLabel, momStatusTone, timeAgo, todayYMD } from '../.
 import Placeholder from '../Placeholder'
 import RichEditor, { EMPTY_DOC, RichView } from '../../components/RichEditor'
 import MemberMultiSelect from '../../components/MemberMultiSelect'
+import PhotoAttachments from '../../components/PhotoAttachments'
 
 export type MomVariant = 'page' | 'peek'
 
@@ -251,7 +252,7 @@ function MomForm({
             </Labeled>
           </div>
 
-          <Labeled label="File pendukung" last>
+          <Labeled label="File pendukung · link">
             {links.map((l, i) => (
               <div key={i} className="mb-2 grid grid-cols-[minmax(0,1fr)_40px] items-center gap-2 sm:grid-cols-[minmax(120px,180px)_1fr_40px]">
                 <input className={fieldClass} value={l.label} placeholder="Label" aria-label="Label link"
@@ -265,6 +266,10 @@ function MomForm({
             <Button type="button" size="sm" onClick={() => setLinks((ls) => [...ls, { label: '', url: '' }])}>
               <IconPlus size={15} />Tambah link
             </Button>
+          </Labeled>
+
+          <Labeled label="Foto" hint="langsung tersimpan saat diunggah" last>
+            <PhotoAttachments momId={mom?.id} canUpload={project.canContribute} />
           </Labeled>
         </Card>
 
@@ -344,15 +349,19 @@ function MomView({
         <div className="mb-6"><RichView doc={mom.noteDoc} /></div>
 
         {mom.links.length > 0 && (
-          <>
+          <div className="mb-6">
             <SectionLabel>File pendukung</SectionLabel>
             {mom.links.map((l) => (
               <a key={l.id} href={l.url} target="_blank" rel="noreferrer" className="flex items-center gap-2 py-1.5 text-sm font-medium">
                 {l.label}<span className="text-ink3"><IconExt size={14} /></span>
               </a>
             ))}
-          </>
+          </div>
         )}
+
+        <SectionLabel>Foto</SectionLabel>
+        {/* Anggota proyek tetap bisa menambah foto di MoM terbit; versi lama hanya baca */}
+        <PhotoAttachments momId={mom.id} canUpload={project.canContribute} readOnly={mom.version !== mom.currentVersion} />
       </Card>
       {variant === 'page' && (
         <p className="mt-4 text-[12.5px] text-ink2">

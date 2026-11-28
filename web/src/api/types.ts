@@ -395,3 +395,19 @@ export interface ServiceProject {
   pm: string | null
   updatedAt: string
 }
+
+/** GET/POST /moms/:id/attachments, DELETE /attachments/:id */
+export interface Attachment {
+  id: string
+  /** /api/v1/attachments/:id (butuh login); tambahkan ?download=1 untuk unduh */
+  url: string
+  filename: string
+  contentType: 'image/png' | 'image/jpeg'
+  sizeBytes: number
+  width: number | null
+  height: number | null
+  caption: string
+  uploadedBy: string
+  createdAt: string
+  canDelete: boolean
+}

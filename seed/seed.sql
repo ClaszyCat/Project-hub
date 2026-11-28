@@ -10,7 +10,7 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 -- ikut mengosongkan app_settings (kolom updated_by mengacu ke users).
 CREATE TEMP TABLE keep_settings ON COMMIT DROP AS SELECT key, value FROM app_settings;
 
-TRUNCATE comments, document_links, ai_runs, mom_items, mom_versions, moms,
+TRUNCATE comments, mom_attachments, document_links, ai_runs, mom_items, mom_versions, moms,
          project_members, project_services, services, projects, clients, users
          RESTART IDENTITY CASCADE;
 

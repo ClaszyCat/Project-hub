@@ -1,0 +1,71 @@
+# Development lokal: `docker compose up` (atau `make up`)
+#   Web     http://localhost:5173
+#   API     http://localhost:8080/api/v1/health
+#   Postgres localhost:5433 (user/pass/db: projecthub)
+#   Adminer http://localhost:8081  (hanya dengan `make tools`)
+name: project-hub
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: projecthub
+      POSTGRES_PASSWORD: projecthub
+      POSTGRES_DB: projecthub
+    ports:
+      - "5433:5432"   # 5433 supaya tidak bentrok dengan Postgres lain di laptop
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U projecthub -d projecthub"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile.dev
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgres://projecthub:projecthub@db:5432/projecthub?sslmode=disable
+      PORT: "8080"
+    ports:
+      - "${API_PORT:-8080}:8080"   # ganti API_PORT di .env kalau 8080 sudah dipakai (mis. Oracle listener)
+    volumes:
+      - ./api:/app
+      - gomod:/go/pkg/mod
+      - gobuild:/root/.cache/go-build
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    image: node:20-alpine
+    working_dir: /app
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    environment:
+      VITE_API_PROXY: http://api:8080
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./web:/app
+      - webnode:/app/node_modules   # node_modules tetap di dalam container (lebih cepat di Windows)
+    depends_on:
+      - api
+
+  adminer:
+    image: adminer
+    ports:
+      - "8081:8080"
+    depends_on:
+      - db
+    profiles: ["tools"]
+
+volumes:
+  pgdata:
+  gomod:
+  gobuild:
+  webnode:

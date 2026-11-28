@@ -1,0 +1,58 @@
+@import "tailwindcss";
+
+/* Token warna dari mockup (docs/mockup.html). Dipakai sebagai utility:
+   bg-bg, bg-panel, bg-soft, border-line, text-ink, text-ink2, text-ink3,
+   bg-okbg text-ok, bg-infobg text-info, bg-warnbg text-warn, bg-badbg text-bad */
+@theme {
+  --font-sans: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+  --color-bg: #faf9f6;
+  --color-panel: #ffffff;
+  --color-soft: #f2efe9;
+  --color-soft2: #eae6de;
+  --color-line: #e7e3db;
+  --color-ink: #141414;
+  --color-ink2: #55524c;
+  --color-ink3: #8a867e;
+  --color-ok: #1f7a4a;
+  --color-okbg: #e6f4ea;
+  --color-info: #2f5bd3;
+  --color-infobg: #e8eefc;
+  --color-warn: #b4690e;
+  --color-warnbg: #fdf1de;
+  --color-bad: #b3261e;
+  --color-badbg: #fce9e7;
+}
+
+.dark {
+  --color-bg: #141413;
+  --color-panel: #1c1b1a;
+  --color-soft: #262523;
+  --color-soft2: #302e2b;
+  --color-line: #2e2c29;
+  --color-ink: #f3f1ec;
+  --color-ink2: #bdb8ae;
+  --color-ink3: #8a867e;
+  --color-ok: #6fcf97;
+  --color-okbg: #17321f;
+  --color-info: #8da9ff;
+  --color-infobg: #1b2645;
+  --color-warn: #f2b460;
+  --color-warnbg: #3a2a12;
+  --color-bad: #f08a80;
+  --color-badbg: #3b1a17;
+}
+
+html,
+body {
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.eyebrow {
+  font-size: 12px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--color-ink2);
+}

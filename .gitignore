@@ -1,0 +1,19 @@
+# env
+.env
+.env.*
+!.env.example
+
+# go
+api/tmp/
+*.exe
+
+# node
+node_modules/
+web/dist/
+
+# editor/os
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db

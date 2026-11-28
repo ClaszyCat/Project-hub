@@ -1,0 +1,67 @@
+package main
+
+import (
+	"context"
+	"log"
+	"path/filepath"
+
+	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v2/middleware/logger"
+	"github.com/gofiber/fiber/v2/middleware/recover"
+
+	"github.com/dipa/project-hub/api/internal/config"
+	"github.com/dipa/project-hub/api/internal/db"
+	"github.com/dipa/project-hub/api/internal/handler"
+	"github.com/dipa/project-hub/api/internal/middleware"
+)
+
+func main() {
+	cfg := config.Load()
+	ctx := context.Background()
+
+	pool, err := db.Connect(ctx, cfg.DatabaseURL)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer pool.Close()
+
+	if err := db.Migrate(cfg.DatabaseURL); err != nil {
+		log.Fatalf("migrasi gagal: %v", err)
+	}
+
+	app := fiber.New(fiber.Config{
+		AppName:      "Project Hub API",
+		ErrorHandler: handler.ErrorHandler,
+	})
+	app.Use(recover.New())
+	app.Use(logger.New())
+
+	h := handler.New(pool, cfg)
+	auth := middleware.Auth(cfg.JWTSecret)
+
+	api := app.Group("/api/v1")
+	api.Get("/health", h.Health)
+
+	// Auth
+	api.Post("/auth/login", h.Login)
+	api.Post("/auth/logout", h.Logout)
+	api.Get("/auth/me", auth, h.Me)
+
+	// Proyek
+	api.Get("/projects", auth, h.ListProjects)
+	api.Get("/projects/:id", auth, h.GetProject)
+
+	// TODO (lihat docs/PLAN.md bagian 4): members, moms, analyze, publish,
+	// mom-items, decisions, links, search.
+
+	// Production: Fiber sekaligus menyajikan hasil build React (SPA).
+	if cfg.StaticDir != "" {
+		app.Static("/", cfg.StaticDir)
+		app.Get("/*", func(c *fiber.Ctx) error {
+			return c.SendFile(filepath.Join(cfg.StaticDir, "index.html"))
+		})
+	}
+
+	log.Printf("Project Hub API jalan di :%s", cfg.Port)
+	log.Fatal(app.Listen(":" + cfg.Port))
+}

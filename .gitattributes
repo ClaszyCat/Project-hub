@@ -1,0 +1,4 @@
+# Paksa LF supaya file yang dipakai di container Linux tidak rusak oleh CRLF Windows
+* text=auto eol=lf
+*.png binary
+*.jpg binary

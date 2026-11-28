@@ -1,0 +1,107 @@
+package handler
+
+import (
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/gofiber/fiber/v2"
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/jackc/pgx/v5"
+	"golang.org/x/crypto/bcrypt"
+
+	"github.com/dipa/project-hub/api/internal/middleware"
+)
+
+type User struct {
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	Email    string `json:"email"`
+	Role     string `json:"role"`
+	Initials string `json:"initials"`
+}
+
+type loginRequest struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+const sessionDuration = 7 * 24 * time.Hour
+
+func (h *Handler) Login(c *fiber.Ctx) error {
+	var req loginRequest
+	if err := c.BodyParser(&req); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "Format request tidak valid")
+	}
+
+	var u User
+	var hash string
+	err := h.db.QueryRow(c.UserContext(),
+		`SELECT id, name, email, role, password_hash FROM users WHERE lower(email) = lower($1)`,
+		strings.TrimSpace(req.Email),
+	).Scan(&u.ID, &u.Name, &u.Email, &u.Role, &hash)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return fiber.NewError(fiber.StatusUnauthorized, "Email atau password salah")
+	}
+	if err != nil {
+		return err
+	}
+	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(req.Password)) != nil {
+		return fiber.NewError(fiber.StatusUnauthorized, "Email atau password salah")
+	}
+	u.Initials = initials(u.Name)
+
+	now := time.Now()
+	exp := now.Add(sessionDuration)
+	claims := middleware.Claims{
+		UserID: u.ID,
+		Role:   u.Role,
+		RegisteredClaims: jwt.RegisteredClaims{
+			IssuedAt:  jwt.NewNumericDate(now),
+			ExpiresAt: jwt.NewNumericDate(exp),
+		},
+	}
+	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(h.cfg.JWTSecret))
+	if err != nil {
+		return err
+	}
+
+	c.Cookie(&fiber.Cookie{
+		Name:     middleware.CookieName,
+		Value:    token,
+		Path:     "/",
+		Expires:  exp,
+		HTTPOnly: true,
+		Secure:   h.cfg.CookieSecure,
+		SameSite: "Lax",
+	})
+	return c.JSON(u)
+}
+
+func (h *Handler) Logout(c *fiber.Ctx) error {
+	c.Cookie(&fiber.Cookie{
+		Name:     middleware.CookieName,
+		Value:    "",
+		Path:     "/",
+		Expires:  time.Unix(0, 0),
+		HTTPOnly: true,
+		Secure:   h.cfg.CookieSecure,
+		SameSite: "Lax",
+	})
+	return c.SendStatus(fiber.StatusNoContent)
+}
+
+func (h *Handler) Me(c *fiber.Ctx) error {
+	var u User
+	err := h.db.QueryRow(c.UserContext(),
+		`SELECT id, name, email, role FROM users WHERE id = $1`, middleware.UserID(c),
+	).Scan(&u.ID, &u.Name, &u.Email, &u.Role)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return fiber.NewError(fiber.StatusUnauthorized, "Akun tidak ditemukan")
+	}
+	if err != nil {
+		return err
+	}
+	u.Initials = initials(u.Name)
+	return c.JSON(u)
+}

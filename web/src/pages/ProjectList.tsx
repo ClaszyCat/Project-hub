@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useMe, useProjects } from '../api/hooks'
 import { Avatar, Button, Card, ErrorBox, Pill, Spinner } from '../components/ui'
 import { IconGlobe, IconLock, IconPlus, IconSearch } from '../components/icons'
@@ -19,7 +19,15 @@ export default function ProjectList() {
   const [status, setStatus] = useState('')
   const [visibility, setVisibility] = useState('')
   const [q, setQ] = useState('')
+  const [params, setParams] = useSearchParams()
   const [creating, setCreating] = useState(false)
+  // Dibuka dari palet Ctrl+K ("Buat proyek baru")
+  useEffect(() => {
+    if (params.get('buat') === '1') {
+      setCreating(true)
+      setParams({}, { replace: true })
+    }
+  }, [params, setParams])
   const { data, isLoading, error } = useProjects({ status, visibility, q })
 
   const isAdmin = me?.role === 'admin'

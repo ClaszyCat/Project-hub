@@ -5,6 +5,7 @@ import { api } from '../api/client'
 import { useMe } from '../api/hooks'
 import { originOf, switchTheme } from '../lib/theme'
 import { ADMIN_MENU } from '../lib/adminMenu'
+import CommandPalette from './CommandPalette'
 import { IconArrow, IconBell, IconBook, IconFolder, IconLogout, IconMoon, IconSearch, IconShield, IconSun } from './icons'
 import { Pill } from './ui'
 
@@ -18,6 +19,20 @@ export default function Layout() {
   const { pathname } = useLocation()
   const adminMode = me?.role === 'admin' && pathname.startsWith('/dashboard/admin')
   const [dark, setDark] = useState(() => localStorage.getItem('theme') === 'dark')
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const isMac = navigator.platform.toLowerCase().includes('mac')
+
+  // Ctrl+K / ⌘K membuka palet di halaman mana pun (juga saat fokus di input).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setPaletteOpen((o) => !o)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   const navigate = useNavigate()
   const qc = useQueryClient()
 
@@ -114,11 +129,16 @@ export default function Layout() {
       <div className="min-w-0">
         <header className="sticky top-0 z-10 flex h-16 items-center gap-3.5 border-b border-line bg-bg px-7">
           <div className="flex-1" />
-          <div className="flex w-[280px] items-center gap-2 rounded-full border border-line bg-panel px-3.5 py-2 text-ink3">
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            className="flex w-[280px] items-center gap-2 rounded-full border border-line bg-panel px-3.5 py-2 text-ink3 hover:border-ink2"
+            aria-label="Cari (Ctrl+K)"
+          >
             <IconSearch size={16} />
-            <span className="text-sm">Cari halaman, aksi…</span>
-            <span className="ml-auto rounded-md bg-soft px-1.5 text-[11px]">⌘K</span>
-          </div>
+            <span className="text-sm">Cari proyek, MoM, keputusan…</span>
+            <kbd className="ml-auto rounded-md bg-soft px-1.5 font-sans text-[11px]">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
+          </button>
           <button className="grid h-9 w-9 place-items-center rounded-full text-ink2 hover:bg-soft" title="Notifikasi">
             <IconBell />
           </button>
@@ -141,6 +161,17 @@ export default function Layout() {
         <main className="px-[52px] pb-16 pt-10">
           <Outlet />
         </main>
+        <CommandPalette
+          open={paletteOpen}
+          onClose={() => setPaletteOpen(false)}
+          onToggleTheme={() => {
+            // Tanpa titik klik: animasi lingkaran dimulai dari tengah layar.
+            switchTheme(() => {
+              document.documentElement.classList.toggle('dark', !dark)
+              setDark(!dark)
+            }, { x: window.innerWidth / 2, y: window.innerHeight / 2 })
+          }}
+        />
       </div>
     </div>
   )

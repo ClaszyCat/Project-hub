@@ -341,3 +341,16 @@ export interface ServiceAdmin {
   archivedAt: string | null
   projectCount: number
 }
+
+/** GET /search?q= — pencarian lintas proyek (palet Ctrl+K) */
+export interface GlobalHit {
+  kind: 'project' | 'mom' | 'decision' | 'action'
+  id: number
+  title: string
+  subtitle: string
+  projectId: number
+  projectName: string
+  momId: number | null
+  date: string | null
+  superseded: boolean
+}

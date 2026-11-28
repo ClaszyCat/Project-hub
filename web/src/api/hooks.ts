@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './client'
 import type {
-  ServiceAdmin, Profile, ProfileInput, ActionItem, DocLink, HistoryDecision, ItemPatch, LLMSettings, LLMSettingsInput, SearchHit, Lookups, Member, MemberInput, MomAnalysis, NewItem, MomDetail, MomInput, MomSummary, ProjectDetail, ProjectInput, AdminOverview, AdminUser,
+  GlobalHit, ServiceAdmin, Profile, ProfileInput, ActionItem, DocLink, HistoryDecision, ItemPatch, LLMSettings, LLMSettingsInput, SearchHit, Lookups, Member, MemberInput, MomAnalysis, NewItem, MomDetail, MomInput, MomSummary, ProjectDetail, ProjectInput, AdminOverview, AdminUser,
   ProjectListResponse, User,
 } from './types'
 
@@ -364,4 +364,16 @@ export function useReorderServices() {
 export function useDeleteService() {
   return useServiceMutation((id: number) =>
     api<{ services: ServiceAdmin[] }>(`/admin/services/${id}`, { method: 'DELETE' }))
+}
+
+export function useGlobalSearch(q: string) {
+  const term = q.trim()
+  return useQuery({
+    queryKey: ['global-search', term],
+    queryFn: () => api<{ hits: GlobalHit[] }>(`/search?q=${encodeURIComponent(term)}`),
+    select: (d) => d.hits,
+    enabled: term.length >= 2,
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
+  })
 }

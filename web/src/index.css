@@ -109,3 +109,18 @@ select option {
   background: var(--color-panel);
   color: var(--color-ink);
 }
+
+/* Palet Ctrl+K */
+@keyframes fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes pop {
+  from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.palette-backdrop { animation: fade 0.12s ease-out; }
+.palette-panel { animation: pop 0.14s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .palette-backdrop, .palette-panel { animation: none; }
+}

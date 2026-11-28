@@ -92,6 +92,9 @@ func main() {
 	api.Put("/admin/settings/llm", auth, h.PutLLMSettings)
 	api.Post("/admin/settings/llm/models", auth, h.TestLLMSettings)
 
+	// Pencarian global (palet Ctrl+K)
+	api.Get("/search", auth, h.GlobalSearch)
+
 	// Decision History, search, action item, link
 	api.Get("/projects/:id/decisions", auth, h.ListDecisions)
 	api.Get("/projects/:id/search", auth, h.SearchProject)

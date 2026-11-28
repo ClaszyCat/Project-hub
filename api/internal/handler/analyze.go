@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
@@ -90,11 +91,15 @@ func (h *Handler) AnalyzeMom(c *fiber.Ctx) error {
 	if !ref.access.CanManage() {
 		return fiber.NewError(fiber.StatusForbidden, "Hanya PM proyek atau Admin yang bisa menjalankan analisis")
 	}
-	if h.ai == nil {
-		return fiber.NewError(fiber.StatusServiceUnavailable, "AI belum dikonfigurasi. Isi LLM_BASE_URL di .env, lalu restart API.")
+	ctx := c.UserContext()
+	client, err := h.aiClient(ctx)
+	if err != nil {
+		return err
+	}
+	if client == nil {
+		return fiber.NewError(fiber.StatusServiceUnavailable, "AI belum dikonfigurasi. Admin bisa mengaturnya di menu Pengaturan.")
 	}
 
-	ctx := c.UserContext()
 	in, versionID, err := h.buildAIInput(ctx, momID, ref.projectID)
 	if err != nil {
 		return err
@@ -106,14 +111,17 @@ func (h *Handler) AnalyzeMom(c *fiber.Ctx) error {
 	aiCtx, cancel := context.WithTimeout(ctx, analyzeTimeout)
 	defer cancel()
 	start := time.Now()
-	out, model, raw, aiErr := h.ai.Analyze(aiCtx, in)
+	out, model, raw, aiErr := client.Analyze(aiCtx, in)
 	latency := int(time.Since(start).Milliseconds())
 	uid := middleware.UserID(c)
 
 	if aiErr != nil {
 		msg := aiErr.Error()
-		if errors.Is(aiCtx.Err(), context.DeadlineExceeded) {
+		switch {
+		case errors.Is(aiCtx.Err(), context.DeadlineExceeded):
 			msg = "AI tidak merespons dalam 30 detik"
+		case strings.Contains(msg, "HTTP 401"), strings.Contains(msg, "HTTP 403"):
+			msg = "server AI menolak API key (kosong atau salah). Admin bisa memperbaikinya di Pengaturan"
 		}
 		log.Printf("analyze mom %d gagal (model %q): %v", momID, model, aiErr)
 		if model == "" {

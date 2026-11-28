@@ -262,3 +262,22 @@ export interface ActionItem {
   momTitle: string
   canToggle: boolean
 }
+
+/** GET/PUT /admin/settings/llm */
+export interface LLMSettings {
+  baseUrl: string
+  model: string // kosong = otomatis (model pertama dari /models)
+  hasApiKey: boolean
+  apiKeyHint: string
+  source: 'database' | 'env' | ''
+  updatedBy: string | null
+  updatedAt: string | null
+  note?: string
+}
+
+export interface LLMSettingsInput {
+  baseUrl: string
+  model: string
+  /** undefined = tidak diubah, "" = hapus */
+  apiKey?: string
+}

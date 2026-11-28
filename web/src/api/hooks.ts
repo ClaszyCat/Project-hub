@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './client'
 import type {
-  ActionItem, DocLink, HistoryDecision, ItemPatch, SearchHit, Lookups, Member, MemberInput, MomAnalysis, NewItem, MomDetail, MomInput, MomSummary, ProjectDetail, ProjectInput,
+  ActionItem, DocLink, HistoryDecision, ItemPatch, LLMSettings, LLMSettingsInput, SearchHit, Lookups, Member, MemberInput, MomAnalysis, NewItem, MomDetail, MomInput, MomSummary, ProjectDetail, ProjectInput,
   ProjectListResponse, User,
 } from './types'
 
@@ -245,5 +245,32 @@ export function useDeleteLink(projectId: string) {
   return useMutation({
     mutationFn: (id: number) => api<void>(`/links/${id}`, { method: 'DELETE' }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['project', projectId] }),
+  })
+}
+
+export function useLLMSettings(enabled: boolean) {
+  return useQuery({
+    queryKey: ['settings', 'llm'],
+    queryFn: () => api<LLMSettings>('/admin/settings/llm'),
+    enabled,
+  })
+}
+
+export function useSaveLLMSettings() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: LLMSettingsInput) =>
+      api<LLMSettings>('/admin/settings/llm', { method: 'PUT', body: JSON.stringify(body) }),
+    onSuccess: (d) => qc.setQueryData(['settings', 'llm'], d),
+  })
+}
+
+/** Tes koneksi + ambil daftar model tanpa menyimpan. */
+export function useTestLLM() {
+  return useMutation({
+    mutationFn: (body: { baseUrl: string; apiKey?: string }) =>
+      api<{ baseUrl: string; models: string[]; note: string }>('/admin/settings/llm/models', {
+        method: 'POST', body: JSON.stringify(body),
+      }),
   })
 }

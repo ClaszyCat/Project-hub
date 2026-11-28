@@ -36,10 +36,13 @@ Get-Content seed/seed.sql | docker compose exec -T db psql -U projecthub -d proj
 
 | Email | Role |
 |---|---|
-| `rina@dipa.test` | PM (pengelola Nexa Finance, Studio Arunika, Lumina) |
-| `bima@dipa.test` | Staf (tapi PM di Kopi Senja App) |
-| `dewi@dipa.test` | Staf |
-| `admin@dipa.test` | Admin (lihat semua proyek) |
+| `rina@dipainhouse.com` | PM (pengelola Nexa Finance, Studio Arunika, Lumina) |
+| `bima@dipainhouse.com` | Staf (tapi PM di Kopi Senja App) |
+| `dewi@dipainhouse.com` | Staf |
+| `admin@dipainhouse.com` | Admin (lihat semua proyek) |
+| `yovi@dipainhouse.com` | PM (pengelola Nexa Finance dan Studio Arunika) |
+| `azka@dipainhouse.com` | Staf · Dev (anggota Nexa Finance dan Studio Arunika) |
+| `jihan@dipainhouse.com` | Staf · QA (anggota Nexa Finance dan Studio Arunika) |
 
 Hot reload sudah aktif. Ubah file di `api/` maka server Go otomatis rebuild (air), dan ubah file di `web/` maka browser otomatis refresh (Vite).
 

@@ -6,6 +6,7 @@ import ProjectList from './pages/ProjectList'
 import ProjectLayout from './pages/project/ProjectLayout'
 import Overview from './pages/project/Overview'
 import Placeholder from './pages/Placeholder'
+import ProfilePage from './pages/Profile'
 import MeetingNotes from './pages/project/MeetingNotes'
 import MomPage from './pages/project/MomEditor'
 import DecisionHistory from './pages/project/DecisionHistory'
@@ -31,6 +32,7 @@ export default function App() {
             <Route path="handover" element={<Placeholder title="Handover" note="Segera hadir (Fase 2)." />} />
           </Route>
           <Route path="/pengaturan" element={<Settings />} />
+          <Route path="/profil" element={<ProfilePage />} />
           <Route path="/panduan" element={<Placeholder title="Panduan" note="Cara menulis MoM yang baik." />} />
         </Route>
       </Route>

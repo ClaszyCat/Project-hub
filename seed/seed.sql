@@ -21,6 +21,19 @@ INSERT INTO users (name, email, password_hash, role) VALUES
   ('Azka',           'azka@dipainhouse.com',  crypt('password123', gen_salt('bf', 10)), 'staf'),
   ('Jihan',          'jihan@dipainhouse.com', crypt('password123', gen_salt('bf', 10)), 'staf');
 
+-- Data profil (ID Pegawai, Grade, Divisi diisi Admin)
+UPDATE users u SET employee_id = v.eid, grade = v.grade, division = v.div, birth_date = v.bd::date
+FROM (VALUES
+  ('admin@dipainhouse.com', 'DP2401001', 'Senior', 'Business', NULL),
+  ('rina@dipainhouse.com',  'DP2402015', 'Senior', 'PM',       '1994-06-12'),
+  ('bima@dipainhouse.com',  'DP2403022', 'Middle', 'UI/UX Design', '1998-03-04'),
+  ('dewi@dipainhouse.com',  'DP2405031', 'Junior', 'UI/UX Design', '2000-09-21'),
+  ('yovi@dipainhouse.com',  'DP2601064', NULL,     'PM',       '2002-02-14'),
+  ('azka@dipainhouse.com',  'DP2601065', 'Junior', 'Frontend', NULL),
+  ('jihan@dipainhouse.com', 'DP2601066', 'Junior', 'QA',       NULL)
+) AS v(email, eid, grade, div, bd)
+WHERE u.email = v.email;
+
 INSERT INTO clients (name) VALUES
   ('Nexa Financial Services'), ('Arunika Creative'), ('PT Senja Nusantara'),
   ('Yayasan Cakra'), ('Lumina Beauty');

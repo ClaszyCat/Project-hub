@@ -1,0 +1,259 @@
+import { useRef, useState, type FormEvent, type ReactNode } from 'react'
+import {
+  useChangePassword, useDeleteAvatar, useProfile, useUpdateProfile, useUploadAvatar,
+} from '../api/hooks'
+import type { Profile, ProfileInput } from '../api/types'
+import { fieldClass } from '../components/Modal'
+import { Avatar, Button, Card, ErrorBox, Spinner } from '../components/ui'
+import { IconCamera, IconLock, IconSave, IconShield, IconTrash, IconUser } from '../components/icons'
+
+const MAX_AVATAR = 250 * 1024
+
+/** /profil — Pengaturan Profil (tab Profil & Keamanan). */
+export default function ProfilePage() {
+  const [tab, setTab] = useState<'profil' | 'keamanan'>('profil')
+  const { data, isLoading, error } = useProfile()
+
+  return (
+    <div className="max-w-[960px]">
+      <div className="mb-6">
+        <div className="eyebrow">Pengaturan</div>
+        <h1 className="mb-1.5 mt-2.5 text-[42px] font-semibold tracking-tight">Pengaturan Profil</h1>
+        <div className="text-ink2">Kelola informasi pribadimu.</div>
+      </div>
+
+      <div className="mb-6 inline-flex gap-0.5 rounded-full bg-soft p-[5px]" role="tablist">
+        {([
+          { id: 'profil', label: 'Profil', icon: <IconUser size={16} /> },
+          { id: 'keamanan', label: 'Keamanan', icon: <IconShield size={16} /> },
+        ] as const).map((t) => (
+          <button
+            key={t.id}
+            role="tab"
+            aria-selected={tab === t.id}
+            onClick={() => setTab(t.id)}
+            className={`flex items-center gap-2 rounded-full px-5 py-2 text-[14.5px] ${
+              tab === t.id ? 'bg-panel font-medium text-ink shadow-sm' : 'text-ink2'
+            }`}
+          >
+            {t.icon}{t.label}
+          </button>
+        ))}
+      </div>
+
+      {isLoading && <div className="grid place-items-center py-16"><Spinner /></div>}
+      {error && <ErrorBox message={error.message} />}
+      {data && tab === 'profil' && <ProfileForm key={data.id} p={data} />}
+      {data && tab === 'keamanan' && <SecurityForm />}
+    </div>
+  )
+}
+
+function Label({ children, locked }: { children: ReactNode; locked?: boolean }) {
+  return (
+    <span className="mb-1.5 flex items-center gap-1.5 text-[13px] font-medium">
+      {children}
+      {locked && <span className="text-ink3" title="Hanya dapat diubah oleh admin"><IconLock size={14} /></span>}
+    </span>
+  )
+}
+
+// Field yang tidak bisa diubah: latar soft, teks redup.
+const readonlyClass = `${fieldClass} cursor-default bg-soft text-ink2 focus:border-line`
+
+function ProfileForm({ p }: { p: Profile }) {
+  const isAdmin = p.role === 'admin'
+  const update = useUpdateProfile()
+  const [name, setName] = useState(p.name)
+  const [birthDate, setBirthDate] = useState(p.birthDate ?? '')
+  const [employeeId, setEmployeeId] = useState(p.employeeId ?? '')
+  const [grade, setGrade] = useState(p.grade ?? '')
+  const [division, setDivision] = useState(p.division ?? '')
+  const [saved, setSaved] = useState(false)
+
+  const changes: ProfileInput = {}
+  if (name.trim() !== p.name) changes.name = name
+  if (birthDate !== (p.birthDate ?? '')) changes.birthDate = birthDate
+  if (isAdmin) {
+    if (employeeId.trim() !== (p.employeeId ?? '')) changes.employeeId = employeeId
+    if (grade.trim() !== (p.grade ?? '')) changes.grade = grade
+    if (division !== (p.division ?? '')) changes.division = division
+  }
+  const dirty = Object.keys(changes).length > 0
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    setSaved(false)
+    update.mutate(changes, { onSuccess: () => setSaved(true) })
+  }
+
+  return (
+    <Card className="px-10 py-9">
+      <AvatarSection p={p} />
+      <hr className="my-7 border-line" />
+
+      <form onSubmit={submit} onChange={() => setSaved(false)}>
+        <div className="grid grid-cols-2 gap-x-6 gap-y-5">
+          <label className="block">
+            <Label>Nama lengkap</Label>
+            <input className={fieldClass} value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} />
+          </label>
+          <label className="block">
+            <Label>Email</Label>
+            <input className={readonlyClass} value={p.email} readOnly title="Email tidak dapat diubah" />
+          </label>
+
+          <label className="block">
+            <Label>Tanggal lahir</Label>
+            <input type="date" className={fieldClass} value={birthDate} max={new Date().toISOString().slice(0, 10)}
+              onChange={(e) => setBirthDate(e.target.value)} />
+          </label>
+          <label className="block">
+            <Label locked={!isAdmin}>ID Pegawai</Label>
+            <input className={isAdmin ? fieldClass : readonlyClass} value={isAdmin ? employeeId : p.employeeId ?? '—'}
+              readOnly={!isAdmin} onChange={(e) => setEmployeeId(e.target.value)} placeholder="mis. DP2601064" />
+          </label>
+
+          <label className="block">
+            <Label locked={!isAdmin}>Grade</Label>
+            <input className={isAdmin ? fieldClass : readonlyClass} value={isAdmin ? grade : p.grade ?? '—'}
+              readOnly={!isAdmin} onChange={(e) => setGrade(e.target.value)} placeholder="mis. Junior" />
+          </label>
+          <label className="block">
+            <Label locked={!isAdmin}>Divisi</Label>
+            {isAdmin ? (
+              <select className={fieldClass} value={division} onChange={(e) => setDivision(e.target.value)}>
+                <option value="">—</option>
+                {p.divisions.map((d) => <option key={d} value={d}>{d}</option>)}
+              </select>
+            ) : (
+              <input className={readonlyClass} value={p.division ?? '—'} readOnly />
+            )}
+          </label>
+
+          <label className="block">
+            <Label>User ID</Label>
+            <input className={`${readonlyClass} font-mono text-[13px]`} value={p.uid} readOnly
+              onFocus={(e) => e.currentTarget.select()} />
+          </label>
+          <div>
+            <Label>Role</Label>
+            <div className={`${readonlyClass} flex items-center gap-2`}>
+              <IconUser size={17} />{p.roleTitle}
+            </div>
+          </div>
+        </div>
+
+        <p className="mt-5 flex items-center gap-1.5 text-[13px] text-ink2">
+          <IconLock size={14} />
+          {isAdmin
+            ? 'Sebagai admin, kamu bisa mengubah ID Pegawai, Grade, dan Divisi.'
+            : 'ID Pegawai, Grade, dan Divisi hanya dapat diubah oleh admin.'}
+        </p>
+
+        {update.error && <div className="mt-4"><ErrorBox message={update.error.message} /></div>}
+
+        <div className="mt-7 flex items-center justify-end gap-3">
+          {saved && !dirty && <span className="text-sm text-ok">Tersimpan</span>}
+          <Button type="submit" variant="dark" disabled={!dirty || update.isPending}>
+            <IconSave size={17} />{update.isPending ? 'Menyimpan…' : 'Simpan perubahan'}
+          </Button>
+        </div>
+      </form>
+    </Card>
+  )
+}
+
+function AvatarSection({ p }: { p: Profile }) {
+  const input = useRef<HTMLInputElement>(null)
+  const upload = useUploadAvatar()
+  const remove = useDeleteAvatar()
+  const [localError, setLocalError] = useState('')
+  const err = localError || upload.error?.message || remove.error?.message
+
+  const pick = (f: File | undefined) => {
+    setLocalError('')
+    if (!f) return
+    // Cek awal di browser supaya tidak perlu upload dulu; server tetap memeriksa ulang isi file.
+    if (f.type !== 'image/png' && f.type !== 'image/jpeg') return setLocalError('Foto harus PNG atau JPG')
+    if (f.size > MAX_AVATAR) return setLocalError(`Ukuran foto ${Math.round(f.size / 1024)}KB, maksimal 250KB`)
+    upload.mutate(f)
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-6">
+      {p.avatarUrl ? (
+        <img src={p.avatarUrl} alt={`Foto ${p.name}`} className="h-[88px] w-[88px] rounded-full border border-line object-cover" />
+      ) : (
+        <Avatar text={p.initials} size={88} />
+      )}
+
+      <div className="flex flex-col gap-2">
+        <input ref={input} type="file" accept="image/png,image/jpeg" hidden
+          onChange={(e) => { pick(e.target.files?.[0]); e.target.value = '' }} />
+        <Button size="sm" variant="dark" type="button" disabled={upload.isPending} onClick={() => input.current?.click()}>
+          <IconCamera size={16} />{upload.isPending ? 'Mengunggah…' : 'Ganti foto'}
+        </Button>
+        <Button size="sm" type="button" disabled={!p.avatarUrl || remove.isPending} onClick={() => remove.mutate()}>
+          <IconTrash size={16} />Hapus
+        </Button>
+        <span className="text-[12px] text-ink3">PNG/JPG, maks 250KB</span>
+      </div>
+
+      <div className="min-w-0 pl-2">
+        <div className="truncate text-lg font-semibold">{p.name}</div>
+        <div className="truncate text-ink2">{p.email}</div>
+        {err && <div className="mt-1.5 text-[13px] text-bad">{err}</div>}
+      </div>
+    </div>
+  )
+}
+
+function SecurityForm() {
+  const change = useChangePassword()
+  const [current, setCurrent] = useState('')
+  const [next, setNext] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [done, setDone] = useState(false)
+  const mismatch = confirm.length > 0 && next !== confirm
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    setDone(false)
+    change.mutate({ currentPassword: current, newPassword: next }, {
+      onSuccess: () => { setDone(true); setCurrent(''); setNext(''); setConfirm('') },
+    })
+  }
+
+  return (
+    <Card className="px-10 py-9">
+      <h2 className="mb-1 text-lg font-semibold">Ganti password</h2>
+      <p className="mb-6 text-sm text-ink2">Minimal 8 karakter. Kamu tetap login setelah password diganti.</p>
+      <form onSubmit={submit} className="max-w-[420px]">
+        <label className="mb-5 block">
+          <Label>Password saat ini</Label>
+          <input type="password" className={fieldClass} value={current} autoComplete="current-password"
+            onChange={(e) => setCurrent(e.target.value)} required />
+        </label>
+        <label className="mb-5 block">
+          <Label>Password baru</Label>
+          <input type="password" className={fieldClass} value={next} autoComplete="new-password" minLength={8} maxLength={72}
+            onChange={(e) => setNext(e.target.value)} required />
+        </label>
+        <label className="mb-5 block">
+          <Label>Ulangi password baru</Label>
+          <input type="password" className={`${fieldClass} ${mismatch ? 'border-bad' : ''}`} value={confirm}
+            autoComplete="new-password" onChange={(e) => setConfirm(e.target.value)} required />
+          {mismatch && <span className="mt-1 block text-[12.5px] text-bad">Password tidak sama</span>}
+        </label>
+        {change.error && <div className="mb-4"><ErrorBox message={change.error.message} /></div>}
+        <div className="flex items-center gap-3">
+          <Button type="submit" variant="dark" disabled={change.isPending || mismatch || next.length < 8}>
+            {change.isPending ? 'Menyimpan…' : 'Ganti password'}
+          </Button>
+          {done && <span className="text-sm text-ok">Password berhasil diganti</span>}
+        </div>
+      </form>
+    </Card>
+  )
+}

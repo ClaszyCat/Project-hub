@@ -127,32 +127,44 @@ export default function Layout() {
       </aside>
 
       <div className="min-w-0">
-        <header className="sticky top-0 z-10 flex h-16 items-center gap-3.5 border-b border-line bg-bg px-7">
+        <header className="sticky top-0 z-10 flex h-16 items-center gap-2 border-b border-line bg-bg px-4 sm:gap-3 sm:px-7">
           <div className="flex-1" />
+          {/* Melebar sampai 360px; di layar sempit hanya ikon. Teks tidak pernah turun baris. */}
           <button
             type="button"
             onClick={() => setPaletteOpen(true)}
-            className="flex w-[280px] items-center gap-2 rounded-full border border-line bg-panel px-3.5 py-2 text-ink3 hover:border-ink2"
-            aria-label="Cari (Ctrl+K)"
+            className="flex h-10 min-w-0 shrink items-center gap-2.5 rounded-full border border-line bg-panel px-3 text-ink3 transition-colors hover:border-ink2 hover:text-ink2 md:w-[360px] md:px-4"
+            aria-label={`Cari (${isMac ? '⌘K' : 'Ctrl+K'})`}
           >
-            <IconSearch size={16} />
-            <span className="text-sm">Cari proyek, MoM, keputusan…</span>
-            <kbd className="ml-auto rounded-md bg-soft px-1.5 font-sans text-[11px]">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
+            <IconSearch size={17} />
+            <span className="hidden min-w-0 flex-1 truncate whitespace-nowrap text-left text-sm md:block">
+              Cari proyek, MoM, keputusan…
+            </span>
+            <kbd className="hidden shrink-0 whitespace-nowrap rounded-md border border-line bg-soft px-1.5 py-0.5 font-sans text-[11px] leading-none text-ink3 lg:inline-block">
+              {isMac ? '⌘ K' : 'Ctrl K'}
+            </kbd>
           </button>
-          <button className="grid h-9 w-9 place-items-center rounded-full text-ink2 hover:bg-soft" title="Notifikasi">
+          <button
+            type="button"
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-ink2 hover:bg-soft hover:text-ink"
+            title="Notifikasi"
+            aria-label="Notifikasi"
+          >
             <IconBell />
           </button>
           <NavLink
             to="/profil"
-            className="grid h-9 w-9 place-items-center overflow-hidden rounded-full bg-ink text-xs font-semibold text-bg ring-offset-2 ring-offset-bg hover:ring-2 hover:ring-line"
+            className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full bg-ink text-xs font-semibold text-bg ring-offset-2 ring-offset-bg hover:ring-2 hover:ring-line"
             title={me ? `${me.name} · Pengaturan profil` : 'Pengaturan profil'}
             aria-label="Pengaturan profil"
           >
             {me?.avatarUrl ? <img src={me.avatarUrl} alt="" className="h-full w-full object-cover" /> : me?.initials}
           </NavLink>
           <button
-            className="grid h-9 w-9 place-items-center rounded-full text-ink2 hover:bg-soft"
+            type="button"
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-ink2 hover:bg-soft hover:text-ink"
             title="Keluar"
+            aria-label="Keluar"
             onClick={() => logout.mutate()}
           >
             <IconLogout />

@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { useMe } from '../api/hooks'
 import { originOf, switchTheme } from '../lib/theme'
-import { IconBell, IconBook, IconFolder, IconLogout, IconMoon, IconSearch, IconShield, IconSun } from './icons'
+import { ADMIN_MENU } from '../lib/adminMenu'
+import { IconArrow, IconBell, IconBook, IconFolder, IconLogout, IconMoon, IconSearch, IconShield, IconSun } from './icons'
+import { Pill } from './ui'
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
   `flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-[15px] ${
@@ -13,6 +15,8 @@ const navClass = ({ isActive }: { isActive: boolean }) =>
 
 export default function Layout() {
   const { data: me } = useMe()
+  const { pathname } = useLocation()
+  const adminMode = me?.role === 'admin' && pathname.startsWith('/dashboard/admin')
   const [dark, setDark] = useState(() => localStorage.getItem('theme') === 'dark')
   const navigate = useNavigate()
   const qc = useQueryClient()
@@ -45,22 +49,45 @@ export default function Layout() {
         <div className="flex h-16 items-center gap-2.5 border-b border-line px-[22px] text-lg font-semibold">
           <span className="grid h-[30px] w-[30px] place-items-center rounded-lg bg-ink text-sm text-bg">P</span>
           Project Hub
+          {adminMode && <span className="ml-auto rounded-md bg-soft px-2 py-0.5 text-[11px] font-medium text-ink2">Admin</span>}
         </div>
-        <nav className="flex flex-col gap-1 p-3">
-          <NavLink to="/proyek" className={navClass}>
-            <IconFolder /> Proyek
-          </NavLink>
-          <NavLink to="/panduan" className={navClass}>
-            <IconBook /> Panduan
-          </NavLink>
-        </nav>
-        {me?.role === 'admin' && (
-          <nav className="flex flex-col gap-1 border-t border-line p-3" aria-label="Admin">
-            <span className="px-3.5 pb-1 pt-1 text-[11px] uppercase tracking-[0.18em] text-ink3">Admin</span>
-            <NavLink to="/dashboard/admin" className={navClass}>
-              <IconShield /> Dashboard Admin
-            </NavLink>
-          </nav>
+        {adminMode ? (
+          <>
+            <div className="p-3 pb-0">
+              <NavLink to="/proyek" className={`${navClass({ isActive: false })} text-[14px]`}>
+                <span className="rotate-180"><IconArrow size={16} /></span> Kembali ke Project Hub
+              </NavLink>
+            </div>
+            <nav className="flex flex-col gap-1 p-3" aria-label="Menu admin">
+              <span className="px-3.5 pb-1 pt-2 text-[11px] uppercase tracking-[0.18em] text-ink3">Admin</span>
+              {ADMIN_MENU.map((m) => (
+                <NavLink key={m.to} to={m.to} end={m.end} className={navClass}>
+                  {m.icon}
+                  <span className="flex-1">{m.label}</span>
+                  {m.soon && <Pill tone="info">Segera</Pill>}
+                </NavLink>
+              ))}
+            </nav>
+          </>
+        ) : (
+          <>
+            <nav className="flex flex-col gap-1 p-3">
+              <NavLink to="/proyek" className={navClass}>
+                <IconFolder /> Proyek
+              </NavLink>
+              <NavLink to="/panduan" className={navClass}>
+                <IconBook /> Panduan
+              </NavLink>
+            </nav>
+            {me?.role === 'admin' && (
+              <nav className="flex flex-col gap-1 border-t border-line p-3" aria-label="Admin">
+                <span className="px-3.5 pb-1 pt-1 text-[11px] uppercase tracking-[0.18em] text-ink3">Admin</span>
+                <NavLink to="/dashboard/admin" className={navClass}>
+                  <IconShield /> Dashboard Admin
+                </NavLink>
+              </nav>
+            )}
+          </>
         )}
         <div className="mt-auto border-t border-line p-3">
           <div className="flex gap-0.5 rounded-full bg-soft p-1">

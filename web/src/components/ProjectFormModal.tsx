@@ -79,7 +79,7 @@ function ProjectForm({ project, onDone }: { project?: ProjectDetail; onDone: () 
         />
       </Field>
 
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-2 items-start gap-4">
         <Field label="Status">
           <select className={fieldClass} value={status} onChange={(e) => setStatus(e.target.value as ProjectStatus)}>
             <option value="aktif">Aktif</option>
@@ -89,9 +89,12 @@ function ProjectForm({ project, onDone }: { project?: ProjectDetail; onDone: () 
         </Field>
         <Field label="Visibilitas">
           <select className={fieldClass} value={visibility} onChange={(e) => setVisibility(e.target.value as Visibility)}>
-            <option value="internal">Internal (semua karyawan bisa baca)</option>
-            <option value="restricted">Restricted (hanya anggota)</option>
+            <option value="internal">Internal</option>
+            <option value="restricted">Restricted</option>
           </select>
+          <span className="mt-1.5 block text-[12px] text-ink3">
+            {visibility === 'internal' ? 'Semua karyawan bisa membaca' : 'Hanya anggota proyek yang bisa melihat'}
+          </span>
         </Field>
       </div>
 

@@ -90,7 +90,7 @@ export default function Layout() {
             <IconLogout />
           </button>
         </header>
-        <main className="max-w-[1320px] px-[52px] pb-16 pt-10">
+        <main className="px-[52px] pb-16 pt-10">
           <Outlet />
         </main>
       </div>

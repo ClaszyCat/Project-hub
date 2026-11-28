@@ -10,6 +10,7 @@ import MeetingNotes from './pages/project/MeetingNotes'
 import MomPage from './pages/project/MomEditor'
 import DecisionHistory from './pages/project/DecisionHistory'
 import KnowledgeSearch from './pages/project/KnowledgeSearch'
+import Settings from './pages/Settings'
 
 export default function App() {
   return (
@@ -29,6 +30,7 @@ export default function App() {
             <Route path="cari" element={<KnowledgeSearch />} />
             <Route path="handover" element={<Placeholder title="Handover" note="Segera hadir (Fase 2)." />} />
           </Route>
+          <Route path="/pengaturan" element={<Settings />} />
           <Route path="/panduan" element={<Placeholder title="Panduan" note="Cara menulis MoM yang baik." />} />
         </Route>
       </Route>

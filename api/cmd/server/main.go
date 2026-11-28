@@ -71,6 +71,11 @@ func main() {
 	api.Patch("/mom-items/:id", auth, h.PatchMomItem)
 	api.Post("/moms/:id/publish", auth, h.PublishMom)
 
+	// Admin
+	api.Get("/admin/settings/llm", auth, h.GetLLMSettings)
+	api.Put("/admin/settings/llm", auth, h.PutLLMSettings)
+	api.Post("/admin/settings/llm/models", auth, h.TestLLMSettings)
+
 	// Decision History, search, action item, link
 	api.Get("/projects/:id/decisions", auth, h.ListDecisions)
 	api.Get("/projects/:id/search", auth, h.SearchProject)

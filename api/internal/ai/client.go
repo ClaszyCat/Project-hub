@@ -52,31 +52,54 @@ func (c *Client) Model(ctx context.Context) (string, error) {
 	if c.model != "" {
 		return c.model, nil
 	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/models", nil)
+	models, err := c.ListModels(ctx)
 	if err != nil {
 		return "", err
+	}
+	if len(models) == 0 {
+		return "", errors.New("GET /models tidak mengembalikan model")
+	}
+	c.model = models[0]
+	return c.model, nil
+}
+
+// ListModels: daftar ID model dari GET {base}/models.
+func (c *Client) ListModels(ctx context.Context) ([]string, error) {
+	if c.baseURL == "" {
+		return nil, ErrNotConfigured
+	}
+	if c.IsMock() {
+		return []string{"mock"}, nil
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/models", nil)
+	if err != nil {
+		return nil, err
 	}
 	c.auth(req)
 	res, err := c.http.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("gagal mengambil daftar model: %w", err)
+		return nil, fmt.Errorf("gagal menghubungi %s: %w", c.baseURL, err)
 	}
 	defer res.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	body, _ := io.ReadAll(io.LimitReader(res.Body, 4<<20))
 	if res.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("GET /models: HTTP %d: %s", res.StatusCode, snippet(body))
+		return nil, fmt.Errorf("GET /models: HTTP %d: %s", res.StatusCode, snippet(body))
 	}
 	var out struct {
 		Data []struct {
 			ID string `json:"id"`
 		} `json:"data"`
 	}
-	if err := json.Unmarshal(body, &out); err != nil || len(out.Data) == 0 || out.Data[0].ID == "" {
-		return "", fmt.Errorf("GET /models tidak mengembalikan model: %s", snippet(body))
+	if err := json.Unmarshal(body, &out); err != nil {
+		return nil, fmt.Errorf("respons /models tidak dikenali: %s", snippet(body))
 	}
-	c.model = out.Data[0].ID
-	return c.model, nil
+	ids := make([]string, 0, len(out.Data))
+	for _, m := range out.Data {
+		if m.ID != "" {
+			ids = append(ids, m.ID)
+		}
+	}
+	return ids, nil
 }
 
 type message struct {

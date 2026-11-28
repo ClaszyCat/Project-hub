@@ -22,14 +22,14 @@ const (
 )
 
 type MomItem struct {
-	ID           int64      `json:"id"`
+	ID           string     `json:"id"`
 	Type         string     `json:"type"` // decision | reference
 	Title        string     `json:"title"`
 	Reason       string     `json:"reason"`
 	URL          string     `json:"url"`
 	Status       string     `json:"status"` // suggested | approved | verified | rejected
 	Source       string     `json:"source"` // ai | manual
-	SupersedesID *int64     `json:"supersedesId"`
+	SupersedesID *string    `json:"supersedesId"`
 	Supersedes   *string    `json:"supersedes"` // judul keputusan lama
 	VerifiedBy   *string    `json:"verifiedBy"`
 	VerifiedAt   *time.Time `json:"verifiedAt"`
@@ -45,7 +45,7 @@ type AIRunInfo struct {
 }
 
 type PastDecisionOption struct {
-	ID       int64  `json:"id"`
+	ID       string `json:"id"`
 	Title    string `json:"title"`
 	MomTitle string `json:"momTitle"`
 }
@@ -60,7 +60,7 @@ type MomAnalysis struct {
 
 // GET /moms/:id/analysis — hasil analisis terakhir + item review. PM proyek/Admin.
 func (h *Handler) GetMomAnalysis(c *fiber.Ctx) error {
-	momID, err := momIDParam(c)
+	momID, err := h.momIDParam(c)
 	if err != nil {
 		return err
 	}
@@ -80,7 +80,7 @@ func (h *Handler) GetMomAnalysis(c *fiber.Ctx) error {
 
 // POST /moms/:id/analyze — panggil LLM, simpan ke ai_runs, ganti saran AI yang belum direview.
 func (h *Handler) AnalyzeMom(c *fiber.Ctx) error {
-	momID, err := momIDParam(c)
+	momID, err := h.momIDParam(c)
 	if err != nil {
 		return err
 	}
@@ -313,8 +313,8 @@ func (h *Handler) queryAnalysis(ctx context.Context, momID int64) (*MomAnalysis,
 	}
 
 	rows, err := h.db.Query(ctx, `
-		SELECT i.id, i.type, i.title, COALESCE(i.reason, ''), COALESCE(i.url, ''), i.status, i.source,
-		       i.supersedes_id, old.title, u.name, i.verified_at
+		SELECT i.uid::text, i.type, i.title, COALESCE(i.reason, ''), COALESCE(i.url, ''), i.status, i.source,
+		       old.uid::text, old.title, u.name, i.verified_at
 		FROM mom_items i
 		LEFT JOIN mom_items old ON old.id = i.supersedes_id
 		LEFT JOIN users u ON u.id = i.verified_by
@@ -338,7 +338,7 @@ func (h *Handler) queryAnalysis(ctx context.Context, momID int64) (*MomAnalysis,
 	rows.Close()
 
 	rows, err = h.db.Query(ctx, `
-		SELECT i.id, i.title, mo.title
+		SELECT i.uid::text, i.title, mo.title
 		FROM mom_items i JOIN moms mo ON mo.id = i.mom_id
 		WHERE i.project_id = (SELECT project_id FROM moms WHERE id = $1) AND i.mom_id <> $1
 		  AND i.type = 'decision' AND i.status = 'verified'

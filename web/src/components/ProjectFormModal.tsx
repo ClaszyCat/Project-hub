@@ -25,7 +25,7 @@ function ProjectForm({ project, onDone }: { project?: ProjectDetail; onDone: () 
   const navigate = useNavigate()
   const { data: lookups } = useLookups()
   const create = useCreateProject()
-  const update = useUpdateProject(project?.id ?? 0)
+  const update = useUpdateProject(project?.id ?? '')
   const mutation = project ? update : create
 
   const [name, setName] = useState(project?.name ?? '')

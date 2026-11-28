@@ -11,12 +11,12 @@ import (
 
 type GlobalHit struct {
 	Kind        string     `json:"kind"` // project | mom | decision | action
-	ID          int64      `json:"id"`
+	ID          string     `json:"id"`
 	Title       string     `json:"title"`
 	Subtitle    string     `json:"subtitle"`
-	ProjectID   int64      `json:"projectId"`
+	ProjectID   string     `json:"projectId"`
 	ProjectName string     `json:"projectName"`
-	MomID       *int64     `json:"momId"`
+	MomID       *string    `json:"momId"`
 	Date        *time.Time `json:"date"`
 	Superseded  bool       `json:"superseded"`
 }
@@ -39,21 +39,21 @@ func (h *Handler) GlobalSearch(c *fiber.Ctx) error {
 	rows, err := h.db.Query(c.UserContext(), `
 		WITH q AS (SELECT to_tsquery('simple', $3) AS tsq),
 		vis AS (
-			SELECT p.id, p.name, p.visibility,
+			SELECT p.id, p.uid, p.name, p.visibility,
 			       ($2 OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = $1 AND m.role = 'pm')) AS manage
 			FROM projects p
 			WHERE `+visibleToUser+`
 		)
 		SELECT * FROM (
 			-- Proyek: nama, klien, deskripsi
-			(SELECT 'project', v.id, v.name, cl.name, v.id, v.name, NULL::bigint, p.updated_at, false,
+			(SELECT 'project', v.uid::text, v.name, cl.name, v.uid::text, v.name, NULL::text, p.updated_at, false,
 			        ts_rank(to_tsvector('simple', v.name || ' ' || cl.name || ' ' || p.description), q.tsq) + 1
 			 FROM vis v JOIN projects p ON p.id = v.id JOIN clients cl ON cl.id = p.client_id, q
 			 WHERE to_tsvector('simple', v.name || ' ' || cl.name || ' ' || p.description) @@ q.tsq
 			 LIMIT 6)
 			UNION ALL
 			-- MoM: judul + isi versi terbaru
-			(SELECT 'mom', mo.id, mo.title, to_char(mo.meeting_date, 'DD Mon YYYY'), v.id, v.name, mo.id,
+			(SELECT 'mom', mo.uid::text, mo.title, to_char(mo.meeting_date, 'DD Mon YYYY'), v.uid::text, v.name, mo.uid::text,
 			        mo.meeting_date::timestamptz, false,
 			        ts_rank(mv.search_tsv || to_tsvector('simple', mo.title), q.tsq) + 0.5
 			 FROM moms mo JOIN vis v ON v.id = mo.project_id
@@ -63,8 +63,8 @@ func (h *Handler) GlobalSearch(c *fiber.Ctx) error {
 			 LIMIT 8)
 			UNION ALL
 			-- Keputusan & action item terverifikasi
-			(SELECT CASE WHEN i.type = 'decision' THEN 'decision' ELSE 'action' END, i.id, i.title,
-			        COALESCE(NULLIF(i.reason, ''), mo.title), v.id, v.name, mo.id, i.verified_at,
+			(SELECT CASE WHEN i.type = 'decision' THEN 'decision' ELSE 'action' END, i.uid::text, i.title,
+			        COALESCE(NULLIF(i.reason, ''), mo.title), v.uid::text, v.name, mo.uid::text, i.verified_at,
 			        EXISTS (SELECT 1 FROM mom_items n WHERE n.supersedes_id = i.id AND n.status = 'verified'),
 			        ts_rank(i.search_tsv, q.tsq) * CASE WHEN i.type = 'decision' THEN 1.5 ELSE 1 END
 			 FROM mom_items i JOIN moms mo ON mo.id = i.mom_id JOIN vis v ON v.id = i.project_id, q

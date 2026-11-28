@@ -98,7 +98,7 @@ function MomForm({
 
   const [title, setTitle] = useState(mom?.title ?? '')
   const [meetingDate, setMeetingDate] = useState(mom?.meetingDate ?? todayYMD())
-  const [participants, setParticipants] = useState<number[]>(
+  const [participants, setParticipants] = useState<string[]>(
     mom?.participants.map((p) => p.userId) ?? project.members.map((m) => m.id),
   )
   const [sow, setSow] = useState<SowRow[]>(mom?.scopeOfWork.length ? mom.scopeOfWork : [emptySow()])
@@ -109,7 +109,7 @@ function MomForm({
 
   const setSowRow = (i: number, patch: Partial<SowRow>) =>
     setSow((rows) => rows.map((r, j) => (j === i ? { ...r, ...patch } : r)))
-  const toggleParticipant = (uid: number) =>
+  const toggleParticipant = (uid: string) =>
     setParticipants((cur) => (cur.includes(uid) ? cur.filter((x) => x !== uid) : [...cur, uid]))
 
   const body: MomInput = {
@@ -194,7 +194,7 @@ function MomForm({
             {sow.map((r, i) => (
               <div key={i} className="mb-2 grid grid-cols-[160px_1fr_150px_28px] items-center gap-2">
                 <select className={fieldClass} value={r.assigneeId ?? ''} aria-label="PIC"
-                  onChange={(e) => setSowRow(i, { assigneeId: e.target.value ? Number(e.target.value) : null })}>
+                  onChange={(e) => setSowRow(i, { assigneeId: e.target.value || null })}>
                   <option value="">PIC…</option>
                   {project.members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                 </select>
@@ -273,7 +273,7 @@ function MomView({
   project: ProjectDetail
   onVersion: (v: number | undefined) => void
 }) {
-  const memberName = (uid: number | null) => project.members.find((m) => m.id === uid)?.name ?? 'Tanpa PIC'
+  const memberName = (uid: string | null) => project.members.find((m) => m.id === uid)?.name ?? 'Tanpa PIC'
   const old = mom.version !== mom.currentVersion
 
   return (

@@ -261,15 +261,15 @@ function SupersedesSelect({
   past, value, onChange,
 }: {
   past: PastDecisionOption[]
-  value: number | null
-  onChange: (v: number | null) => void
+  value: string | null
+  onChange: (v: string | null) => void
 }) {
   if (past.length === 0) return null
   return (
     <label className="mb-2 block">
       <span className="mb-1 block text-[12px] text-ink2">Menggantikan keputusan lama (opsional)</span>
       <select className={`${fieldClass} py-2 text-[13px]`} value={value ?? ''}
-        onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}>
+        onChange={(e) => onChange(e.target.value || null)}>
         <option value="">Tidak menggantikan</option>
         {past.map((p) => <option key={p.id} value={p.id}>{p.title} · {p.momTitle}</option>)}
       </select>
@@ -289,7 +289,7 @@ function ItemEditor({
   const [title, setTitle] = useState(it.title)
   const [reason, setReason] = useState(it.reason)
   const [url, setUrl] = useState(it.url)
-  const [supersedes, setSupersedes] = useState<number | null>(it.supersedesId)
+  const [supersedes, setSupersedes] = useState<string | null>(it.supersedesId)
 
   const save = () => {
     const p: Patch = { title }
@@ -332,12 +332,12 @@ function AddItemForm({
   past: PastDecisionOption[]
   busy: boolean
   onCancel: () => void
-  onSubmit: (body: { type: 'decision' | 'reference'; title: string; reason?: string; url?: string; supersedesId?: number | null }) => void
+  onSubmit: (body: { type: 'decision' | 'reference'; title: string; reason?: string; url?: string; supersedesId?: string | null }) => void
 }) {
   const [title, setTitle] = useState('')
   const [reason, setReason] = useState('')
   const [url, setUrl] = useState('')
-  const [supersedes, setSupersedes] = useState<number | null>(null)
+  const [supersedes, setSupersedes] = useState<string | null>(null)
 
   // Sengaja bukan <form>: panel ini ada di dalam <form> editor MoM (form bersarang tidak valid).
   const submit = () => {

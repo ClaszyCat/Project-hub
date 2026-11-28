@@ -15,7 +15,7 @@ import (
 )
 
 type User struct {
-	ID        int64   `json:"id"`
+	ID        string  `json:"id"`
 	Name      string  `json:"name"`
 	Email     string  `json:"email"`
 	Role      string  `json:"role"`
@@ -37,11 +37,12 @@ func (h *Handler) Login(c *fiber.Ctx) error {
 	}
 
 	var u User
+	var userID int64
 	var hash string
 	err := h.db.QueryRow(c.UserContext(),
-		`SELECT id, name, email, role, password_hash FROM users WHERE lower(email) = lower($1)`,
+		`SELECT id, uid::text, name, email, role, password_hash FROM users WHERE lower(email) = lower($1)`,
 		strings.TrimSpace(req.Email),
-	).Scan(&u.ID, &u.Name, &u.Email, &u.Role, &hash)
+	).Scan(&userID, &u.ID, &u.Name, &u.Email, &u.Role, &hash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return fiber.NewError(fiber.StatusUnauthorized, "Email atau password salah")
 	}
@@ -56,7 +57,7 @@ func (h *Handler) Login(c *fiber.Ctx) error {
 	now := time.Now()
 	exp := now.Add(sessionDuration)
 	claims := middleware.Claims{
-		UserID: u.ID,
+		UserID: userID,
 		Role:   u.Role,
 		RegisteredClaims: jwt.RegisteredClaims{
 			IssuedAt:  jwt.NewNumericDate(now),
@@ -97,7 +98,7 @@ func (h *Handler) Me(c *fiber.Ctx) error {
 	var u User
 	var avatarAt *time.Time
 	err := h.db.QueryRow(c.UserContext(),
-		`SELECT id, name, email, role, CASE WHEN avatar IS NULL THEN NULL ELSE updated_at END
+		`SELECT uid::text, name, email, role, CASE WHEN avatar IS NULL THEN NULL ELSE updated_at END
 		 FROM users WHERE id = $1`, middleware.UserID(c),
 	).Scan(&u.ID, &u.Name, &u.Email, &u.Role, &avatarAt)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -108,7 +109,7 @@ func (h *Handler) Me(c *fiber.Ctx) error {
 	}
 	u.Initials = initials(u.Name)
 	if avatarAt != nil {
-		url := fmt.Sprintf("/api/v1/users/%d/avatar?v=%d", u.ID, avatarAt.Unix())
+		url := fmt.Sprintf("/api/v1/users/%s/avatar?v=%d", u.ID, avatarAt.Unix())
 		u.AvatarURL = &url
 	}
 	return c.JSON(u)

@@ -50,7 +50,7 @@ type AdminUser struct {
 }
 
 type AdminUserProject struct {
-	ID   int64  `json:"id"`
+	ID   string `json:"id"`
 	Name string `json:"name"`
 	Role string `json:"role"`
 }
@@ -125,8 +125,8 @@ func (h *Handler) AdminListUsers(c *fiber.Ctx) error {
 		return fiber.NewError(fiber.StatusForbidden, "Hanya Admin")
 	}
 	rows, err := h.db.Query(c.UserContext(), `
-		SELECT u.id, u.name, u.email, u.role, u.created_at,
-		       COALESCE((SELECT jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'role', m.role) ORDER BY p.name)
+		SELECT u.uid::text, u.name, u.email, u.role, u.created_at,
+		       COALESCE((SELECT jsonb_agg(jsonb_build_object('id', p.uid::text, 'name', p.name, 'role', m.role) ORDER BY p.name)
 		                 FROM project_members m JOIN projects p ON p.id = m.project_id
 		                 WHERE m.user_id = u.id), '[]'::jsonb)
 		FROM users u

@@ -25,7 +25,7 @@ export default function MembersModal({
 
   const add = () => {
     if (!newUser) return
-    upsert.mutate({ userId: Number(newUser), role: newRole }, { onSuccess: () => setNewUser('') })
+    upsert.mutate({ userId: newUser, role: newRole }, { onSuccess: () => setNewUser('') })
   }
 
   return (

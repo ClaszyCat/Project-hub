@@ -52,11 +52,3 @@ func (h *Handler) loadAccess(c *fiber.Ctx, projectID int64) (projectAccess, erro
 	}
 	return a, nil
 }
-
-func projectIDParam(c *fiber.Ctx) (int64, error) {
-	id, err := c.ParamsInt("id")
-	if err != nil || id <= 0 {
-		return 0, fiber.NewError(fiber.StatusBadRequest, "ID proyek tidak valid")
-	}
-	return int64(id), nil
-}

@@ -8,8 +8,9 @@ type Config struct {
 	JWTSecret    string
 	CookieSecure bool
 	StaticDir    string // diisi di production supaya Fiber menyajikan build React
+	LLMBaseURL   string // endpoint OpenAI-compatible, mis. https://host/v1
 	LLMAPIKey    string
-	LLMModel     string
+	LLMModel     string // kosong = pakai model pertama dari GET {base}/models
 }
 
 func Load() Config {
@@ -19,6 +20,7 @@ func Load() Config {
 		JWTSecret:    get("JWT_SECRET", "dev-secret-ganti-di-production"),
 		CookieSecure: os.Getenv("COOKIE_SECURE") == "true",
 		StaticDir:    os.Getenv("STATIC_DIR"),
+		LLMBaseURL:   os.Getenv("LLM_BASE_URL"),
 		LLMAPIKey:    os.Getenv("LLM_API_KEY"),
 		LLMModel:     os.Getenv("LLM_MODEL"),
 	}

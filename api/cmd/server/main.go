@@ -65,8 +65,10 @@ func main() {
 	api.Post("/projects/:id/moms", auth, h.CreateMom)
 	api.Get("/moms/:id", auth, h.GetMom)
 	api.Put("/moms/:id", auth, h.UpdateMom)
+	api.Post("/moms/:id/analyze", auth, h.AnalyzeMom)
+	api.Get("/moms/:id/analysis", auth, h.GetMomAnalysis)
 
-	// TODO (lihat docs/PLAN.md bagian 4): analyze, publish,
+	// TODO (lihat docs/PLAN.md bagian 4): publish,
 	// mom-items, decisions, links, search.
 
 	// Production: Fiber sekaligus menyajikan hasil build React (SPA).

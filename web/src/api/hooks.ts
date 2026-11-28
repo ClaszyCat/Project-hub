@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './client'
 import type {
-  Lookups, Member, MemberInput, MomDetail, MomInput, MomSummary, ProjectDetail, ProjectInput,
+  Lookups, Member, MemberInput, MomAnalysis, MomDetail, MomInput, MomSummary, ProjectDetail, ProjectInput,
   ProjectListResponse, User,
 } from './types'
 
@@ -128,6 +128,30 @@ export function useSaveMom(projectId: string, momId?: string) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['moms', projectId] })
       qc.invalidateQueries({ queryKey: ['mom'] })
+      qc.invalidateQueries({ queryKey: ['projects'] })
+    },
+  })
+}
+
+export function useMomAnalysis(momId: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: ['analysis', momId],
+    queryFn: () => api<MomAnalysis>(`/moms/${momId}/analysis`),
+    enabled: !!momId && enabled,
+  })
+}
+
+export function useAnalyzeMom(momId: string, projectId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => api<MomAnalysis>(`/moms/${momId}/analyze`, { method: 'POST' }),
+    onSuccess: (data) => qc.setQueryData(['analysis', momId], data),
+    // Gagal pun tetap tercatat di ai_runs, jadi status & daftar ikut di-refresh.
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ['analysis', momId] })
+      qc.invalidateQueries({ queryKey: ['mom', momId] })
+      qc.invalidateQueries({ queryKey: ['moms', projectId] })
+      qc.invalidateQueries({ queryKey: ['project'] })
       qc.invalidateQueries({ queryKey: ['projects'] })
     },
   })

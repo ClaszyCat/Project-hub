@@ -3,12 +3,13 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMom, useProject, useSaveMom } from '../../api/hooks'
 import type { MomDetail, MomInput, ProjectDetail, RichDoc, SowRow } from '../../api/types'
 import { fieldClass } from '../../components/Modal'
-import { Avatar, Button, Card, ErrorBox, Pill, SectionLabel, Spinner } from '../../components/ui'
+import { Button, Card, ErrorBox, Pill, SectionLabel, Spinner } from '../../components/ui'
 import { IconExt, IconPlus, IconVideo } from '../../components/icons'
 import AIPanel from '../../components/AIPanel'
 import { longDate, momStatusLabel, momStatusTone, timeAgo, todayYMD } from '../../lib/format'
 import Placeholder from '../Placeholder'
 import RichEditor, { EMPTY_DOC, RichView } from '../../components/RichEditor'
+import MemberMultiSelect from '../../components/MemberMultiSelect'
 
 export type MomVariant = 'page' | 'peek'
 
@@ -118,8 +119,6 @@ function MomForm({
 
   const setSowRow = (i: number, patch: Partial<SowRow>) =>
     setSow((rows) => rows.map((r, j) => (j === i ? { ...r, ...patch } : r)))
-  const toggleParticipant = (uid: string) =>
-    setParticipants((cur) => (cur.includes(uid) ? cur.filter((x) => x !== uid) : [...cur, uid]))
 
   const body: MomInput = {
     title, meetingDate, fathomUrl, participants, noteDoc, transcript,
@@ -209,19 +208,7 @@ function MomForm({
           </div>
 
           <Labeled label="Peserta">
-            <div className="flex flex-wrap gap-2">
-              {project.members.map((m) => {
-                const on = participants.includes(m.id)
-                return (
-                  <button type="button" key={m.id} onClick={() => toggleParticipant(m.id)} aria-pressed={on}
-                    className={`flex items-center gap-2 rounded-full border py-1 pl-1 pr-3.5 text-[13.5px] ${
-                      on ? 'border-ink bg-ink text-bg' : 'border-line bg-soft text-ink2'
-                    }`}>
-                    <Avatar text={m.initials} size={24} />{m.name}
-                  </button>
-                )
-              })}
-            </div>
+            <MemberMultiSelect options={project.members} value={participants} onChange={setParticipants} />
           </Labeled>
 
           <Labeled label="Scope of Work" hint="per orang, satu baris satu task">

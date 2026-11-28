@@ -1,0 +1,205 @@
+package handler
+
+import (
+	"context"
+	"strings"
+
+	"github.com/gofiber/fiber/v2"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/dipa/project-hub/api/internal/middleware"
+)
+
+type Lookups struct {
+	Clients  []string `json:"clients"`
+	Services []string `json:"services"`
+}
+
+// GET /lookups — pilihan untuk form proyek.
+func (h *Handler) GetLookups(c *fiber.Ctx) error {
+	ctx := c.UserContext()
+	out := Lookups{Clients: []string{}, Services: []string{}}
+	if err := h.db.QueryRow(ctx, `
+		SELECT COALESCE((SELECT array_agg(name ORDER BY name) FROM clients), '{}'::text[]),
+		       COALESCE((SELECT array_agg(name ORDER BY name) FROM services), '{}'::text[])`,
+	).Scan(&out.Clients, &out.Services); err != nil {
+		return err
+	}
+	return c.JSON(out)
+}
+
+// Semua field pointer: nil = tidak diubah (PATCH). POST mewajibkan name & client.
+type projectInput struct {
+	Name        *string   `json:"name"`
+	Client      *string   `json:"client"`
+	Description *string   `json:"description"`
+	Status      *string   `json:"status"`
+	Visibility  *string   `json:"visibility"`
+	Services    *[]string `json:"services"`
+}
+
+func (in *projectInput) normalize() error {
+	trim := func(p *string) {
+		if p != nil {
+			*p = strings.TrimSpace(*p)
+		}
+	}
+	trim(in.Name)
+	trim(in.Client)
+	trim(in.Description)
+	if in.Name != nil && *in.Name == "" {
+		return fiber.NewError(fiber.StatusBadRequest, "Nama proyek wajib diisi")
+	}
+	if in.Client != nil && *in.Client == "" {
+		return fiber.NewError(fiber.StatusBadRequest, "Nama klien wajib diisi")
+	}
+	if in.Status != nil && *in.Status != "aktif" && *in.Status != "selesai" && *in.Status != "ditunda" {
+		return fiber.NewError(fiber.StatusBadRequest, "Status tidak valid")
+	}
+	if in.Visibility != nil && *in.Visibility != "internal" && *in.Visibility != "restricted" {
+		return fiber.NewError(fiber.StatusBadRequest, "Visibilitas tidak valid")
+	}
+	return nil
+}
+
+// POST /projects — admin atau user dengan role global pm. Pembuat jadi PM proyek.
+func (h *Handler) CreateProject(c *fiber.Ctx) error {
+	role := middleware.Role(c)
+	if role != "admin" && role != "pm" {
+		return fiber.NewError(fiber.StatusForbidden, "Hanya Admin atau PM yang bisa membuat proyek")
+	}
+	var in projectInput
+	if err := c.BodyParser(&in); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "Format request tidak valid")
+	}
+	if in.Name == nil || in.Client == nil {
+		return fiber.NewError(fiber.StatusBadRequest, "Nama proyek dan klien wajib diisi")
+	}
+	if err := in.normalize(); err != nil {
+		return err
+	}
+	str := func(p *string, def string) string {
+		if p == nil {
+			return def
+		}
+		return *p
+	}
+
+	ctx := c.UserContext()
+	uid := middleware.UserID(c)
+	var id int64
+	err := pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+		clientID, err := upsertClient(ctx, tx, *in.Client)
+		if err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO projects (client_id, name, description, status, visibility, created_by)
+			VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+			clientID, *in.Name, str(in.Description, ""), str(in.Status, "aktif"),
+			str(in.Visibility, "internal"), uid,
+		).Scan(&id); err != nil {
+			return err
+		}
+		if in.Services != nil {
+			if err := setServices(ctx, tx, id, *in.Services); err != nil {
+				return err
+			}
+		}
+		_, err = tx.Exec(ctx,
+			`INSERT INTO project_members (project_id, user_id, role) VALUES ($1, $2, 'pm')`, id, uid)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	return c.Status(fiber.StatusCreated).JSON(fiber.Map{"id": id})
+}
+
+// PATCH /projects/:id — PM proyek atau Admin.
+func (h *Handler) UpdateProject(c *fiber.Ctx) error {
+	id, err := projectIDParam(c)
+	if err != nil {
+		return err
+	}
+	access, err := h.loadAccess(c, id)
+	if err != nil {
+		return err
+	}
+	if !access.CanManage() {
+		return fiber.NewError(fiber.StatusForbidden, "Hanya PM proyek atau Admin yang bisa mengedit proyek")
+	}
+	var in projectInput
+	if err := c.BodyParser(&in); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "Format request tidak valid")
+	}
+	if err := in.normalize(); err != nil {
+		return err
+	}
+
+	ctx := c.UserContext()
+	err = pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+		var clientID *int64
+		if in.Client != nil {
+			cid, err := upsertClient(ctx, tx, *in.Client)
+			if err != nil {
+				return err
+			}
+			clientID = &cid
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE projects SET
+			  name        = COALESCE($2, name),
+			  client_id   = COALESCE($3, client_id),
+			  description = COALESCE($4, description),
+			  status      = COALESCE($5, status),
+			  visibility  = COALESCE($6, visibility),
+			  updated_at  = now()
+			WHERE id = $1`,
+			id, in.Name, clientID, in.Description, in.Status, in.Visibility); err != nil {
+			return err
+		}
+		if in.Services != nil {
+			if _, err := tx.Exec(ctx, `DELETE FROM project_services WHERE project_id = $1`, id); err != nil {
+				return err
+			}
+			return setServices(ctx, tx, id, *in.Services)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	return c.JSON(fiber.Map{"id": id})
+}
+
+func upsertClient(ctx context.Context, tx pgx.Tx, name string) (int64, error) {
+	var id int64
+	err := tx.QueryRow(ctx, `
+		INSERT INTO clients (name) VALUES ($1)
+		ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
+		RETURNING id`, name).Scan(&id)
+	return id, err
+}
+
+// setServices: nama layanan harus sudah ada di tabel services.
+func setServices(ctx context.Context, tx pgx.Tx, projectID int64, names []string) error {
+	if len(names) == 0 {
+		return nil
+	}
+	tag, err := tx.Exec(ctx, `
+		INSERT INTO project_services (project_id, service_id)
+		SELECT $1, s.id FROM services s WHERE s.name = ANY($2)
+		ON CONFLICT DO NOTHING`, projectID, names)
+	if err != nil {
+		return err
+	}
+	unique := map[string]bool{}
+	for _, n := range names {
+		unique[n] = true
+	}
+	if tag.RowsAffected() != int64(len(unique)) {
+		return fiber.NewError(fiber.StatusBadRequest, "Ada layanan yang tidak dikenal")
+	}
+	return nil
+}

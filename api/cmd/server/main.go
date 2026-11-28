@@ -50,8 +50,17 @@ func main() {
 	// Proyek
 	api.Get("/projects", auth, h.ListProjects)
 	api.Get("/projects/:id", auth, h.GetProject)
+	api.Post("/projects", auth, h.CreateProject)
+	api.Patch("/projects/:id", auth, h.UpdateProject)
+	api.Get("/lookups", auth, h.GetLookups)
 
-	// TODO (lihat docs/PLAN.md bagian 4): members, moms, analyze, publish,
+	// Anggota
+	api.Get("/users", auth, h.ListUsers)
+	api.Get("/projects/:id/members", auth, h.ListMembers)
+	api.Post("/projects/:id/members", auth, h.UpsertMember)
+	api.Delete("/projects/:id/members/:userId", auth, h.RemoveMember)
+
+	// TODO (lihat docs/PLAN.md bagian 4): moms, analyze, publish,
 	// mom-items, decisions, links, search.
 
 	// Production: Fiber sekaligus menyajikan hasil build React (SPA).

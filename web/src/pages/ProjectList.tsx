@@ -4,6 +4,7 @@ import { useMe, useProjects } from '../api/hooks'
 import { Avatar, Button, Card, ErrorBox, Pill, Spinner } from '../components/ui'
 import { IconGlobe, IconLock, IconPlus, IconSearch } from '../components/icons'
 import { initials, statusLabel, statusTone, timeAgo } from '../lib/format'
+import ProjectFormModal from '../components/ProjectFormModal'
 
 const STATUS_FILTERS = [
   { value: '', label: 'Semua' },
@@ -18,6 +19,7 @@ export default function ProjectList() {
   const [status, setStatus] = useState('')
   const [visibility, setVisibility] = useState('')
   const [q, setQ] = useState('')
+  const [creating, setCreating] = useState(false)
   const { data, isLoading, error } = useProjects({ status, visibility, q })
 
   const isAdmin = me?.role === 'admin'
@@ -41,7 +43,7 @@ export default function ProjectList() {
           </div>
         </div>
         {canCreate && (
-          <Button variant="dark" onClick={() => alert('TODO: form buat proyek')}>
+          <Button variant="dark" onClick={() => setCreating(true)}>
             <IconPlus /> Buat proyek
           </Button>
         )}
@@ -155,6 +157,8 @@ export default function ProjectList() {
       <p className="mt-4 text-[12.5px] text-ink2">
         Proyek Restricted hanya tampil bagi anggotanya. Dashboard tidak menampilkan informasi keuangan.
       </p>
+
+      {canCreate && <ProjectFormModal open={creating} onClose={() => setCreating(false)} />}
     </>
   )
 }

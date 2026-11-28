@@ -1,8 +1,11 @@
+import { useState } from 'react'
 import { Link, NavLink, Outlet, useParams } from 'react-router-dom'
 import { useProject } from '../../api/hooks'
 import { buttonClass, ErrorBox, Pill, Spinner } from '../../components/ui'
 import { IconGlobe, IconLock, IconPen, IconPlus, IconUsers } from '../../components/icons'
 import { statusLabel, statusTone } from '../../lib/format'
+import MembersModal from '../../components/MembersModal'
+import ProjectFormModal from '../../components/ProjectFormModal'
 
 const TABS = [
   { to: '', label: 'Overview', end: true },
@@ -15,6 +18,7 @@ const TABS = [
 export default function ProjectLayout() {
   const { id } = useParams()
   const { data: p, isLoading, error } = useProject(id)
+  const [modal, setModal] = useState<'members' | 'edit' | null>(null)
 
   if (isLoading) return <div className="grid place-items-center py-24"><Spinner /></div>
   if (error || !p) return <ErrorBox message={error?.message ?? 'Proyek tidak ditemukan'} />
@@ -43,8 +47,8 @@ export default function ProjectLayout() {
         <div className="flex flex-wrap gap-2.5">
           {p.canManage ? (
             <>
-              <button className={buttonClass()}><IconUsers />Kelola anggota</button>
-              <button className={buttonClass()}><IconPen />Edit proyek</button>
+              <button className={buttonClass()} onClick={() => setModal('members')}><IconUsers />Kelola anggota</button>
+              <button className={buttonClass()} onClick={() => setModal('edit')}><IconPen />Edit proyek</button>
               {/* Masukan #5: Buat MoM jadi aksi utama untuk PM/Admin */}
               <Link to="mom/baru" className={buttonClass('dark')}><IconPlus />Buat MoM</Link>
             </>
@@ -73,6 +77,13 @@ export default function ProjectLayout() {
       </div>
 
       <Outlet />
+
+      {p.canManage && (
+        <>
+          <MembersModal open={modal === 'members'} onClose={() => setModal(null)} project={p} />
+          <ProjectFormModal open={modal === 'edit'} onClose={() => setModal(null)} project={p} />
+        </>
+      )}
     </>
   )
 }

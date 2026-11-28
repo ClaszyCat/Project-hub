@@ -3,7 +3,8 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { useMe } from '../api/hooks'
-import { IconBell, IconBook, IconFolder, IconLogout, IconMoon, IconSearch, IconSettings, IconSun } from './icons'
+import { originOf, switchTheme } from '../lib/theme'
+import { IconBell, IconBook, IconFolder, IconLogout, IconMoon, IconSearch, IconShield, IconSun } from './icons'
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
   `flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-[15px] ${
@@ -16,10 +17,19 @@ export default function Layout() {
   const navigate = useNavigate()
   const qc = useQueryClient()
 
+  // Kelas .dark dipasang langsung saat klik (lihat setTheme), effect ini menjaga sinkron saat pertama render.
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark)
     localStorage.setItem('theme', dark ? 'dark' : 'light')
   }, [dark])
+
+  const setTheme = (next: boolean, el: HTMLElement) => {
+    if (next === dark) return
+    switchTheme(() => {
+      document.documentElement.classList.toggle('dark', next)
+      setDark(next)
+    }, originOf(el))
+  }
 
   const logout = useMutation({
     mutationFn: () => api<void>('/auth/logout', { method: 'POST' }),
@@ -43,12 +53,15 @@ export default function Layout() {
           <NavLink to="/panduan" className={navClass}>
             <IconBook /> Panduan
           </NavLink>
-          {me?.role === 'admin' && (
-            <NavLink to="/pengaturan" className={navClass}>
-              <IconSettings /> Pengaturan
-            </NavLink>
-          )}
         </nav>
+        {me?.role === 'admin' && (
+          <nav className="flex flex-col gap-1 border-t border-line p-3" aria-label="Admin">
+            <span className="px-3.5 pb-1 pt-1 text-[11px] uppercase tracking-[0.18em] text-ink3">Admin</span>
+            <NavLink to="/dashboard/admin" className={navClass}>
+              <IconShield /> Dashboard Admin
+            </NavLink>
+          </nav>
+        )}
         <div className="mt-auto border-t border-line p-3">
           <div className="flex gap-0.5 rounded-full bg-soft p-1">
             {[
@@ -57,7 +70,8 @@ export default function Layout() {
             ].map((t) => (
               <button
                 key={t.label}
-                onClick={() => setDark(t.val)}
+                onClick={(e) => setTheme(t.val, e.currentTarget)}
+                aria-pressed={t.on}
                 className={`flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-2 text-[13.5px] ${
                   t.on ? 'bg-panel font-medium text-ink shadow-sm' : 'text-ink2'
                 }`}

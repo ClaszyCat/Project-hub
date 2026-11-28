@@ -6,6 +6,8 @@ import ProjectList from './pages/ProjectList'
 import ProjectLayout from './pages/project/ProjectLayout'
 import Overview from './pages/project/Overview'
 import Placeholder from './pages/Placeholder'
+import MeetingNotes from './pages/project/MeetingNotes'
+import MomPage from './pages/project/MomEditor'
 
 export default function App() {
   return (
@@ -18,9 +20,9 @@ export default function App() {
           <Route path="/proyek" element={<ProjectList />} />
           <Route path="/proyek/:id" element={<ProjectLayout />}>
             <Route index element={<Overview />} />
-            <Route path="mom" element={<Placeholder title="Meeting Notes" note="Daftar MoM + status Draf / Perlu review / Terbit." />} />
-            <Route path="mom/baru" element={<Placeholder title="Buat MoM" note="Editor MoM + panel review AI (lihat docs/mockup.html)." />} />
-            <Route path="mom/:momId" element={<Placeholder title="Detail MoM" note="Editor MoM + panel review AI." />} />
+            <Route path="mom" element={<MeetingNotes />} />
+            <Route path="mom/baru" element={<MomPage />} />
+            <Route path="mom/:momId" element={<MomPage />} />
             <Route path="keputusan" element={<Placeholder title="Decision History" note="Timeline keputusan terverifikasi, yang digantikan dicoret." />} />
             <Route path="cari" element={<Placeholder title="Knowledge Search" note="Full-text search di MoM dan keputusan." />} />
             <Route path="handover" element={<Placeholder title="Handover" note="Segera hadir (Fase 2)." />} />

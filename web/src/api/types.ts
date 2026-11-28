@@ -94,3 +94,70 @@ export interface MemberInput {
   userId: number
   role: ProjectRole
 }
+
+export type MomStatus = 'draft' | 'review' | 'published'
+
+export interface MomSummary {
+  id: number
+  title: string
+  meetingDate: string // YYYY-MM-DD
+  status: MomStatus
+  version: number
+  participantCount: number
+  hasFathom: boolean
+  hasTranscript: boolean
+  reviewCount: number
+  updatedAt: string
+}
+
+export interface Participant {
+  userId: number
+  name: string
+  initials: string
+}
+
+export interface SowRow {
+  assigneeId: number | null
+  task: string
+  dueDate: string | null // YYYY-MM-DD
+}
+
+export interface MomVersionInfo {
+  version: number
+  createdAt: string
+  createdBy: string
+}
+
+export interface MomDetail {
+  id: number
+  projectId: number
+  title: string
+  meetingDate: string
+  status: MomStatus
+  fathomUrl: string
+  currentVersion: number
+  version: number
+  participants: Participant[]
+  scopeOfWork: SowRow[]
+  note: string
+  transcript: string
+  links: DocLink[]
+  versions: MomVersionInfo[]
+  createdBy: string
+  publishedBy: string | null
+  publishedAt: string | null
+  updatedAt: string
+  canManage: boolean
+}
+
+/** Body POST /projects/:id/moms dan PUT /moms/:id */
+export interface MomInput {
+  title: string
+  meetingDate: string
+  fathomUrl: string
+  participants: number[]
+  scopeOfWork: SowRow[]
+  note: string
+  transcript: string
+  links: { label: string; url: string }[]
+}

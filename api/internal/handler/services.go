@@ -16,7 +16,7 @@ import (
 // Diarsipkan = tidak bisa dipilih untuk proyek, tapi tetap tampil di proyek lama.
 
 type ServiceAdmin struct {
-	ID           int64      `json:"id"`
+	ID           string     `json:"id"`
 	Name         string     `json:"name"`
 	SortOrder    int        `json:"sortOrder"`
 	ArchivedAt   *time.Time `json:"archivedAt"`
@@ -33,7 +33,7 @@ func (h *Handler) AdminListServices(c *fiber.Ctx) error {
 
 func (h *Handler) respondServices(c *fiber.Ctx) error {
 	rows, err := h.db.Query(c.UserContext(), `
-		SELECT s.id, s.name, s.sort_order, s.archived_at,
+		SELECT s.uid::text, s.name, s.sort_order, s.archived_at,
 		       (SELECT count(*) FROM project_services ps WHERE ps.service_id = s.id)
 		FROM services s
 		ORDER BY (s.archived_at IS NOT NULL), s.sort_order, s.name`)
@@ -103,9 +103,9 @@ func (h *Handler) AdminUpdateService(c *fiber.Ctx) error {
 	if !middleware.IsAdmin(c) {
 		return fiber.NewError(fiber.StatusForbidden, "Hanya Admin")
 	}
-	id, err := c.ParamsInt("id")
-	if err != nil || id <= 0 {
-		return fiber.NewError(fiber.StatusBadRequest, "ID layanan tidak valid")
+	id, err := h.paramID(c, "id", entService)
+	if err != nil {
+		return err
 	}
 	var in struct {
 		Name     *string `json:"name"`
@@ -145,14 +145,18 @@ func (h *Handler) AdminReorderServices(c *fiber.Ctx) error {
 		return fiber.NewError(fiber.StatusForbidden, "Hanya Admin")
 	}
 	var in struct {
-		IDs []int64 `json:"ids"`
+		IDs []string `json:"ids"`
 	}
 	if err := c.BodyParser(&in); err != nil || len(in.IDs) == 0 {
 		return fiber.NewError(fiber.StatusBadRequest, "Format request tidak valid")
 	}
 	ctx := c.UserContext()
-	err := pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
-		for i, id := range in.IDs {
+	ids, err := h.lookupIDs(ctx, entService, in.IDs, "Ada layanan yang tidak dikenal")
+	if err != nil {
+		return err
+	}
+	err = pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+		for i, id := range ids {
 			if _, err := tx.Exec(ctx, `UPDATE services SET sort_order = $2 WHERE id = $1`, id, i+1); err != nil {
 				return err
 			}
@@ -170,9 +174,9 @@ func (h *Handler) AdminDeleteService(c *fiber.Ctx) error {
 	if !middleware.IsAdmin(c) {
 		return fiber.NewError(fiber.StatusForbidden, "Hanya Admin")
 	}
-	id, err := c.ParamsInt("id")
-	if err != nil || id <= 0 {
-		return fiber.NewError(fiber.StatusBadRequest, "ID layanan tidak valid")
+	id, err := h.paramID(c, "id", entService)
+	if err != nil {
+		return err
 	}
 	ctx := c.UserContext()
 	var used int64

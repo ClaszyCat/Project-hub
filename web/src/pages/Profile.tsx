@@ -18,7 +18,7 @@ export default function ProfilePage() {
     <div className="max-w-[960px]">
       <div className="mb-6">
         <div className="eyebrow">Pengaturan</div>
-        <h1 className="mb-1.5 mt-2.5 text-[42px] font-semibold tracking-tight">Pengaturan Profil</h1>
+        <h1 className="page-title">Pengaturan Profil</h1>
         <div className="text-ink2">Kelola informasi pribadimu.</div>
       </div>
 
@@ -88,12 +88,12 @@ function ProfileForm({ p }: { p: Profile }) {
   }
 
   return (
-    <Card className="px-10 py-9">
+    <Card className="px-5 py-6 sm:px-10 sm:py-9">
       <AvatarSection p={p} />
       <hr className="my-7 border-line" />
 
       <form onSubmit={submit} onChange={() => setSaved(false)}>
-        <div className="grid grid-cols-2 gap-x-6 gap-y-5">
+        <div className="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2">
           <label className="block">
             <Label>Nama lengkap</Label>
             <input className={fieldClass} value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} />
@@ -200,7 +200,7 @@ function AvatarSection({ p }: { p: Profile }) {
         <span className="text-[12px] text-ink3">PNG/JPG, maks 250KB</span>
       </div>
 
-      <div className="min-w-0 pl-2">
+      <div className="min-w-0 basis-full sm:basis-auto sm:pl-2">
         <div className="truncate text-lg font-semibold">{p.name}</div>
         <div className="truncate text-ink2">{p.email}</div>
         {err && <div className="mt-1.5 text-[13px] text-bad">{err}</div>}
@@ -226,7 +226,7 @@ function SecurityForm() {
   }
 
   return (
-    <Card className="px-10 py-9">
+    <Card className="px-5 py-6 sm:px-10 sm:py-9">
       <h2 className="mb-1 text-lg font-semibold">Ganti password</h2>
       <p className="mb-6 text-sm text-ink2">Minimal 8 karakter. Kamu tetap login setelah password diganti.</p>
       <form onSubmit={submit} className="max-w-[420px]">

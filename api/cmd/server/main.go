@@ -74,6 +74,10 @@ func main() {
 	api.Post("/projects/:id/moms", auth, h.CreateMom)
 	api.Get("/moms/:id", auth, h.GetMom)
 	api.Put("/moms/:id", auth, h.UpdateMom)
+	api.Get("/moms/:id/attachments", auth, h.ListAttachments)
+	api.Post("/moms/:id/attachments", auth, h.UploadAttachment)
+	api.Get("/attachments/:id", auth, h.GetAttachment)
+	api.Delete("/attachments/:id", auth, h.DeleteAttachment)
 	api.Post("/moms/:id/analyze", auth, h.AnalyzeMom)
 	api.Get("/moms/:id/analysis", auth, h.GetMomAnalysis)
 	api.Post("/moms/:id/items", auth, h.CreateMomItem)
@@ -84,6 +88,9 @@ func main() {
 	api.Get("/admin/overview", auth, h.AdminOverview)
 	api.Get("/admin/users", auth, h.AdminListUsers)
 	api.Get("/admin/services", auth, h.AdminListServices)
+	api.Get("/admin/services/coverage", auth, h.AdminServiceCoverage)
+	api.Get("/admin/services/:id/projects", auth, h.AdminServiceProjects)
+	api.Get("/admin/ai/runs", auth, h.AdminAIRuns)
 	api.Post("/admin/services", auth, h.AdminCreateService)
 	api.Put("/admin/services/order", auth, h.AdminReorderServices)
 	api.Patch("/admin/services/:id", auth, h.AdminUpdateService)
@@ -92,9 +99,11 @@ func main() {
 	api.Put("/admin/settings/llm", auth, h.PutLLMSettings)
 	api.Post("/admin/settings/llm/models", auth, h.TestLLMSettings)
 
+	// Pencarian global (palet Ctrl+K)
+	api.Get("/search", auth, h.GlobalSearch)
+
 	// Decision History, search, action item, link
 	api.Get("/projects/:id/decisions", auth, h.ListDecisions)
-	api.Get("/projects/:id/search", auth, h.SearchProject)
 	api.Get("/projects/:id/actions", auth, h.ListActions)
 	api.Patch("/mom-items/:id/done", auth, h.SetActionDone)
 	api.Post("/projects/:id/links", auth, h.CreateLink)

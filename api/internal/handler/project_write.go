@@ -88,6 +88,7 @@ func (h *Handler) CreateProject(c *fiber.Ctx) error {
 	ctx := c.UserContext()
 	uid := middleware.UserID(c)
 	var id int64
+	var pubID string
 	err := pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
 		clientID, err := upsertClient(ctx, tx, *in.Client)
 		if err != nil {
@@ -95,10 +96,10 @@ func (h *Handler) CreateProject(c *fiber.Ctx) error {
 		}
 		if err := tx.QueryRow(ctx, `
 			INSERT INTO projects (client_id, name, description, status, visibility, created_by)
-			VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+			VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, uid::text`,
 			clientID, *in.Name, str(in.Description, ""), str(in.Status, "aktif"),
 			str(in.Visibility, "internal"), uid,
-		).Scan(&id); err != nil {
+		).Scan(&id, &pubID); err != nil {
 			return err
 		}
 		if in.Services != nil {
@@ -113,12 +114,12 @@ func (h *Handler) CreateProject(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	return c.Status(fiber.StatusCreated).JSON(fiber.Map{"id": id})
+	return c.Status(fiber.StatusCreated).JSON(fiber.Map{"id": pubID})
 }
 
 // PATCH /projects/:id — PM proyek atau Admin.
 func (h *Handler) UpdateProject(c *fiber.Ctx) error {
-	id, err := projectIDParam(c)
+	id, err := h.projectIDParam(c)
 	if err != nil {
 		return err
 	}
@@ -176,7 +177,11 @@ func (h *Handler) UpdateProject(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	return c.JSON(fiber.Map{"id": id})
+	var pubID string
+	if err := h.db.QueryRow(ctx, `SELECT uid::text FROM projects WHERE id = $1`, id).Scan(&pubID); err != nil {
+		return err
+	}
+	return c.JSON(fiber.Map{"id": pubID})
 }
 
 func upsertClient(ctx context.Context, tx pgx.Tx, name string) (int64, error) {

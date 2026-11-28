@@ -25,7 +25,7 @@ function ProjectForm({ project, onDone }: { project?: ProjectDetail; onDone: () 
   const navigate = useNavigate()
   const { data: lookups } = useLookups()
   const create = useCreateProject()
-  const update = useUpdateProject(project?.id ?? 0)
+  const update = useUpdateProject(project?.id ?? '')
   const mutation = project ? update : create
 
   const [name, setName] = useState(project?.name ?? '')
@@ -79,7 +79,7 @@ function ProjectForm({ project, onDone }: { project?: ProjectDetail; onDone: () 
         />
       </Field>
 
-      <div className="grid grid-cols-2 items-start gap-4">
+      <div className="grid grid-cols-1 items-start gap-x-4 sm:grid-cols-2">
         <Field label="Status">
           <select className={fieldClass} value={status} onChange={(e) => setStatus(e.target.value as ProjectStatus)}>
             <option value="aktif">Aktif</option>

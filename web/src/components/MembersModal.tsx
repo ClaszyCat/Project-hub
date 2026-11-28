@@ -25,7 +25,7 @@ export default function MembersModal({
 
   const add = () => {
     if (!newUser) return
-    upsert.mutate({ userId: Number(newUser), role: newRole }, { onSuccess: () => setNewUser('') })
+    upsert.mutate({ userId: newUser, role: newRole }, { onSuccess: () => setNewUser('') })
   }
 
   return (
@@ -34,7 +34,7 @@ export default function MembersModal({
         {project.members.map((m) => {
           const lastPM = m.role === 'pm' && pmCount === 1
           return (
-            <div key={m.id} className="flex items-center gap-3 border-b border-line py-3 last:border-0">
+            <div key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line py-3 last:border-0">
               <Avatar text={m.initials} />
               <b className="flex-1 font-medium">{m.name}</b>
               <select
@@ -64,15 +64,15 @@ export default function MembersModal({
       </div>
 
       <div className="mb-1.5 text-[13px] font-medium text-ink2">Tambah anggota</div>
-      <div className="flex gap-2.5">
-        <select className={`${fieldClass} flex-1`} value={newUser} onChange={(e) => setNewUser(e.target.value)}>
+      <div className="flex flex-wrap gap-2.5">
+        <select className={`${fieldClass} min-w-0 flex-1 basis-full sm:basis-0`} value={newUser} onChange={(e) => setNewUser(e.target.value)}>
           <option value="">Pilih karyawan…</option>
           {candidates.map((u) => (
             <option key={u.id} value={u.id}>{u.name} · {u.email}</option>
           ))}
         </select>
         <select
-          className={`${fieldClass} w-[150px]`}
+          className={`${fieldClass} min-w-0 flex-1 sm:w-[150px] sm:flex-none`}
           value={newRole}
           onChange={(e) => setNewRole(e.target.value as ProjectRole)}
         >

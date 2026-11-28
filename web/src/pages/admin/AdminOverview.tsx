@@ -19,13 +19,13 @@ function Stat({
   to?: string
 }) {
   const body = (
-    <Card className={`h-full px-6 py-5 ${to ? 'transition hover:border-ink2' : ''}`}>
+    <Card className={`h-full px-4 py-4 sm:px-6 sm:py-5 ${to ? 'transition hover:border-ink2' : ''}`}>
       <div className="mb-3 flex items-center gap-2 text-[13px] text-ink2">
         <span className="grid h-7 w-7 place-items-center rounded-lg bg-soft text-ink">{icon}</span>
         {label}
         {to && <span className="ml-auto text-ink3"><IconArrow size={15} /></span>}
       </div>
-      <div className="text-[34px] font-semibold leading-none tracking-tight">{value}</div>
+      <div className="text-[26px] font-semibold leading-none tracking-tight sm:text-[34px]">{value}</div>
       <div className="mt-2.5 text-[13px] text-ink2">{detail}</div>
     </Card>
   )
@@ -48,7 +48,7 @@ export default function AdminOverview() {
 
   return (
     <>
-      <div className="mb-[22px] grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-[18px]">
+      <div className="mb-[22px] grid grid-cols-2 gap-3 sm:gap-[18px] lg:grid-cols-4">
         <Stat
           label="User" icon={<IconUsers size={16} />} to="user"
           value={nf.format(o.users.total)}
@@ -83,8 +83,8 @@ export default function AdminOverview() {
         />
       </div>
 
-      <div className="grid grid-cols-[1fr_360px] items-start gap-[22px]">
-        <Card className="px-[30px] py-[26px]">
+      <div className="grid grid-cols-1 items-start gap-[18px] xl:grid-cols-[minmax(0,1fr)_360px] xl:gap-[22px]">
+        <Card className="px-5 py-5 sm:px-[30px] sm:py-[26px]">
           <SectionLabel>Aktivitas terbaru</SectionLabel>
           {o.recent.length === 0 && <p className="text-sm text-ink3">Belum ada aktivitas.</p>}
           {o.recent.map((a, i) => (

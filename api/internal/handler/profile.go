@@ -25,7 +25,7 @@ var divisions = []string{"PM", "UI/UX Design", "Frontend", "Backend", "Mobile", 
 var roleTitle = map[string]string{"admin": "Administrator", "pm": "Project Manager", "staf": "Staf"}
 
 type Profile struct {
-	ID         int64   `json:"id"`
+	ID         string  `json:"id"`
 	UID        string  `json:"uid"`
 	Name       string  `json:"name"`
 	Email      string  `json:"email"`
@@ -45,7 +45,7 @@ func (h *Handler) loadProfile(c *fiber.Ctx, userID int64) (*Profile, error) {
 	p := &Profile{Divisions: divisions}
 	var avatarAt *time.Time
 	err := h.db.QueryRow(c.UserContext(), `
-		SELECT id, uid::text, name, email, role, to_char(birth_date, 'YYYY-MM-DD'),
+		SELECT uid::text, uid::text, name, email, role, to_char(birth_date, 'YYYY-MM-DD'),
 		       employee_id, grade, division, CASE WHEN avatar IS NULL THEN NULL ELSE updated_at END
 		FROM users WHERE id = $1`, userID,
 	).Scan(&p.ID, &p.UID, &p.Name, &p.Email, &p.Role, &p.BirthDate, &p.EmployeeID, &p.Grade, &p.Division, &avatarAt)
@@ -59,7 +59,7 @@ func (h *Handler) loadProfile(c *fiber.Ctx, userID int64) (*Profile, error) {
 	p.RoleTitle = roleTitle[p.Role]
 	if avatarAt != nil {
 		// ?v= supaya browser memuat ulang setelah foto diganti.
-		u := fmt.Sprintf("/api/v1/users/%d/avatar?v=%d", p.ID, avatarAt.Unix())
+		u := fmt.Sprintf("/api/v1/users/%s/avatar?v=%d", p.ID, avatarAt.Unix())
 		p.AvatarURL = &u
 	}
 	return p, nil
@@ -94,11 +94,11 @@ func (h *Handler) AdminUpdateProfile(c *fiber.Ctx) error {
 	if !middleware.IsAdmin(c) {
 		return fiber.NewError(fiber.StatusForbidden, "Hanya Admin")
 	}
-	id, err := c.ParamsInt("id")
-	if err != nil || id <= 0 {
-		return fiber.NewError(fiber.StatusBadRequest, "ID user tidak valid")
+	id, err := h.paramID(c, "id", entUser)
+	if err != nil {
+		return err
 	}
-	return h.updateProfile(c, int64(id))
+	return h.updateProfile(c, id)
 }
 
 func (h *Handler) updateProfile(c *fiber.Ctx, userID int64) error {
@@ -215,13 +215,13 @@ func (h *Handler) DeleteAvatar(c *fiber.Ctx) error {
 
 // GET /users/:id/avatar — semua user yang login boleh melihat foto rekan kerja.
 func (h *Handler) GetAvatar(c *fiber.Ctx) error {
-	id, err := c.ParamsInt("id")
-	if err != nil || id <= 0 {
-		return fiber.NewError(fiber.StatusBadRequest, "ID user tidak valid")
+	uid := c.Params("id")
+	if !isUUID(uid) {
+		return fiber.NewError(fiber.StatusNotFound, "Foto tidak ada")
 	}
 	var img []byte
 	var ct *string
-	err = h.db.QueryRow(c.UserContext(), `SELECT avatar, avatar_type FROM users WHERE id = $1`, id).Scan(&img, &ct)
+	err := h.db.QueryRow(c.UserContext(), `SELECT avatar, avatar_type FROM users WHERE uid = $1`, uid).Scan(&img, &ct)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (img == nil || ct == nil)) {
 		return fiber.NewError(fiber.StatusNotFound, "Foto tidak ada")
 	}

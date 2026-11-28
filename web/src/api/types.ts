@@ -7,7 +7,7 @@ export type ProjectStatus = 'aktif' | 'selesai' | 'ditunda'
 export type Visibility = 'internal' | 'restricted'
 
 export interface User {
-  id: number
+  id: string
   name: string
   email: string
   role: Role
@@ -16,7 +16,7 @@ export interface User {
 }
 
 export interface ProjectSummary {
-  id: number
+  id: string
   name: string
   client: string
   status: ProjectStatus
@@ -36,31 +36,31 @@ export interface ProjectListResponse {
 }
 
 export interface Member {
-  id: number
+  id: string
   name: string
   initials: string
   role: ProjectRole
 }
 
 export interface DocLink {
-  id: number
+  id: string
   label: string
   url: string
   kind: 'figma' | 'notion' | 'drive' | 'fathom' | 'other'
 }
 
 export interface Decision {
-  id: number
+  id: string
   title: string
   reason: string
   verifiedAt: string | null
   verifiedBy: string
-  momId: number
+  momId: string
   momTitle: string
 }
 
 export interface ProjectDetail {
-  id: number
+  id: string
   name: string
   client: string
   description: string
@@ -92,14 +92,14 @@ export interface ProjectInput {
 }
 
 export interface MemberInput {
-  userId: number
+  userId: string
   role: ProjectRole
 }
 
 export type MomStatus = 'draft' | 'review' | 'published'
 
 export interface MomSummary {
-  id: number
+  id: string
   title: string
   meetingDate: string // YYYY-MM-DD
   status: MomStatus
@@ -112,13 +112,13 @@ export interface MomSummary {
 }
 
 export interface Participant {
-  userId: number
+  userId: string
   name: string
   initials: string
 }
 
 export interface SowRow {
-  assigneeId: number | null
+  assigneeId: string | null
   task: string
   dueDate: string | null // YYYY-MM-DD
 }
@@ -130,8 +130,8 @@ export interface MomVersionInfo {
 }
 
 export interface MomDetail {
-  id: number
-  projectId: number
+  id: string
+  projectId: string
   title: string
   meetingDate: string
   status: MomStatus
@@ -140,7 +140,10 @@ export interface MomDetail {
   version: number
   participants: Participant[]
   scopeOfWork: SowRow[]
+  /** Teks polos, diturunkan server dari noteDoc (dipakai search & AI) */
   note: string
+  /** Dokumen kaya Tiptap/ProseMirror; struktur divalidasi server (richdoc.go) */
+  noteDoc: RichDoc
   transcript: string
   links: DocLink[]
   versions: MomVersionInfo[]
@@ -156,11 +159,20 @@ export interface MomInput {
   title: string
   meetingDate: string
   fathomUrl: string
-  participants: number[]
+  participants: string[]
   scopeOfWork: SowRow[]
-  note: string
+  noteDoc: RichDoc
   transcript: string
   links: { label: string; url: string }[]
+}
+
+/** Dokumen Tiptap/ProseMirror JSON (lihat api/internal/handler/richdoc.go) */
+export interface RichDoc {
+  type: string
+  attrs?: Record<string, unknown>
+  content?: RichDoc[]
+  text?: string
+  marks?: { type: string; attrs?: Record<string, unknown> }[]
 }
 
 export type WarningType = 'conflict' | 'no_reason' | 'no_due_date' | 'missing_from_mom'
@@ -175,14 +187,14 @@ export interface AIWarning {
 export type ItemStatus = 'suggested' | 'approved' | 'verified' | 'rejected'
 
 export interface MomItem {
-  id: number
+  id: string
   type: 'decision' | 'reference'
   title: string
   reason: string
   url: string
   status: ItemStatus
   source: 'ai' | 'manual'
-  supersedesId: number | null
+  supersedesId: string | null
   supersedes: string | null
   verifiedBy: string | null
   verifiedAt: string | null
@@ -198,7 +210,7 @@ export interface AIRunInfo {
 }
 
 export interface PastDecisionOption {
-  id: number
+  id: string
   title: string
   momTitle: string
 }
@@ -217,7 +229,7 @@ export interface ItemPatch {
   title?: string
   reason?: string
   url?: string
-  supersedesId?: number
+  supersedesId?: string
   clearSupersedes?: boolean
 }
 
@@ -227,39 +239,27 @@ export interface NewItem {
   title: string
   reason?: string
   url?: string
-  supersedesId?: number | null
+  supersedesId?: string | null
 }
 
 export interface HistoryDecision extends Decision {
-  supersedesId: number | null
+  supersedesId: string | null
   supersedesTitle: string | null
-  supersededById: number | null
+  supersededById: string | null
   supersededByTitle: string | null
   supersededAt: string | null
 }
 
-export interface SearchHit {
-  kind: 'decision' | 'action' | 'mom'
-  id: number
-  title: string
-  /** Potongan teks; kata yang cocok diapit [[ ]] */
-  snippet: string
-  momId: number
-  momTitle: string
-  date: string | null
-  superseded: boolean
-}
-
 export interface ActionItem {
-  id: number
+  id: string
   title: string
-  assigneeId: number | null
+  assigneeId: string | null
   assignee: string
   dueDate: string | null
   isDone: boolean
   doneBy: string | null
   doneAt: string | null
-  momId: number
+  momId: string
   momTitle: string
   canToggle: boolean
 }
@@ -285,7 +285,7 @@ export interface LLMSettingsInput {
 
 /** GET/PATCH /me/profile */
 export interface Profile {
-  id: number
+  id: string
   uid: string
   name: string
   email: string
@@ -329,15 +329,85 @@ export interface AdminActivity {
 
 /** GET /admin/users */
 export interface AdminUser extends User {
-  projects: { id: number; name: string; role: ProjectRole }[]
+  projects: { id: string; name: string; role: ProjectRole }[]
   createdAt: string
 }
 
 /** GET /admin/services */
 export interface ServiceAdmin {
-  id: number
+  id: string
   name: string
   sortOrder: number
   archivedAt: string | null
   projectCount: number
+}
+
+/** GET /search?q= — pencarian lintas proyek (palet Ctrl+K) */
+export interface GlobalHit {
+  kind: 'project' | 'mom' | 'decision' | 'action'
+  id: string
+  title: string
+  subtitle: string
+  projectId: string
+  projectName: string
+  momId: string | null
+  date: string | null
+  superseded: boolean
+}
+
+/** GET /admin/ai/runs */
+export interface AIRunRow {
+  createdAt: string
+  model: string
+  promptVersion: string
+  latencyMs: number | null
+  error: string | null
+  decisions: number
+  warnings: number
+  momId: string
+  momTitle: string
+  momVersion: number
+  projectId: string
+  projectName: string
+  by: string
+}
+
+export interface AIRunStats {
+  runs7d: number
+  failed7d: number
+  avgLatencyMs: number | null
+  maxLatencyMs: number | null
+  lastRunAt: string | null
+  lastOk: boolean | null
+  lastError: string | null
+  lastErrorAt: string | null
+  timeoutMs: number
+  totalRuns: number
+}
+
+/** GET /admin/services/:id/projects dan /admin/services/coverage */
+export interface ServiceProject {
+  id: string
+  name: string
+  client: string
+  status: ProjectStatus
+  visibility: Visibility
+  pm: string | null
+  updatedAt: string
+}
+
+/** GET/POST /moms/:id/attachments, DELETE /attachments/:id */
+export interface Attachment {
+  id: string
+  /** /api/v1/attachments/:id (butuh login); tambahkan ?download=1 untuk unduh */
+  url: string
+  filename: string
+  contentType: 'image/png' | 'image/jpeg'
+  sizeBytes: number
+  width: number | null
+  height: number | null
+  caption: string
+  uploadedBy: string
+  createdAt: string
+  canDelete: boolean
 }

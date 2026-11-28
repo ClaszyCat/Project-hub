@@ -27,7 +27,7 @@ export default function Overview() {
   return (
     <>
       {/* Masukan #1: teks hak akses konsisten dengan kartu anggota */}
-      <div className="mb-[18px] flex items-start gap-3.5 rounded-[20px] bg-soft px-[22px] py-[18px]">
+      <div className="mb-[18px] flex items-start gap-3.5 rounded-[20px] bg-soft px-4 py-4 sm:px-[22px] sm:py-[18px]">
         {p.visibility === 'internal' ? <IconGlobe /> : <IconLock />}
         <div>
           <b className="font-semibold">
@@ -43,7 +43,7 @@ export default function Overview() {
       </div>
 
       {p.canManage && p.reviewCount > 0 && (
-        <div className="mb-[22px] flex items-center gap-3.5 rounded-[20px] bg-warnbg px-[22px] py-3.5">
+        <div className="mb-[22px] flex flex-wrap items-center gap-3.5 rounded-[20px] bg-warnbg px-4 py-3.5 sm:px-[22px]">
           <span className="text-warn"><IconSpark /></span>
           <div className="flex-1">
             <b className="font-semibold">{p.reviewCount} item hasil AI menunggu verifikasi</b>
@@ -54,8 +54,8 @@ export default function Overview() {
         </div>
       )}
 
-      <div className="grid grid-cols-[1fr_370px] items-start gap-[22px]">
-        <Card className="px-[34px] py-[30px]">
+      <div className="grid grid-cols-1 items-start gap-[18px] xl:grid-cols-[minmax(0,1fr)_370px] xl:gap-[22px]">
+        <Card className="px-5 py-6 sm:px-[34px] sm:py-[30px]">
           <SectionLabel>Deskripsi</SectionLabel>
           <p className="mb-[30px] text-base leading-relaxed">{p.description || '—'}</p>
 
@@ -75,7 +75,7 @@ export default function Overview() {
         </Card>
 
         <div className="flex flex-col gap-[18px]">
-          <Card className="px-[26px] py-6">
+          <Card className="px-5 py-5 sm:px-[26px] sm:py-6">
             <SectionLabel>Layanan</SectionLabel>
             <div className="flex flex-wrap gap-2">
               {p.services.map((s) => (
@@ -84,7 +84,7 @@ export default function Overview() {
             </div>
           </Card>
 
-          <Card className="px-[26px] py-6">
+          <Card className="px-5 py-5 sm:px-[26px] sm:py-6">
             <SectionLabel>Referensi dokumen</SectionLabel>
             {p.links.length === 0 && <p className="text-sm text-ink3">Belum ada link.</p>}
             {p.links.map((l) => (
@@ -111,7 +111,7 @@ export default function Overview() {
             {del.error && <p className="mt-2 text-[12.5px] text-bad">{del.error.message}</p>}
           </Card>
 
-          <Card className="px-[26px] py-6">
+          <Card className="px-5 py-5 sm:px-[26px] sm:py-6">
             <SectionLabel>Anggota proyek</SectionLabel>
             {p.members.map((m) => (
               <div key={m.id} className="flex items-center gap-3 py-2">

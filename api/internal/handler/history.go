@@ -14,9 +14,9 @@ import (
 
 type HistoryDecision struct {
 	Decision
-	SupersedesID      *int64     `json:"supersedesId"`
+	SupersedesID      *string    `json:"supersedesId"`
 	SupersedesTitle   *string    `json:"supersedesTitle"`
-	SupersededByID    *int64     `json:"supersededById"`
+	SupersededByID    *string    `json:"supersededById"`
 	SupersededByTitle *string    `json:"supersededByTitle"`
 	SupersededAt      *time.Time `json:"supersededAt"`
 }
@@ -24,7 +24,7 @@ type HistoryDecision struct {
 // GET /projects/:id/decisions — semua keputusan terverifikasi, terbaru dulu.
 // Keputusan yang sudah digantikan tetap tampil (dicoret di UI).
 func (h *Handler) ListDecisions(c *fiber.Ctx) error {
-	id, err := projectIDParam(c)
+	id, err := h.projectIDParam(c)
 	if err != nil {
 		return err
 	}
@@ -32,14 +32,14 @@ func (h *Handler) ListDecisions(c *fiber.Ctx) error {
 		return err
 	}
 	rows, err := h.db.Query(c.UserContext(), `
-		SELECT i.id, i.title, COALESCE(i.reason, ''), i.verified_at, COALESCE(u.name, ''), mo.id, mo.title,
-		       i.supersedes_id, old.title, n.id, n.title, n.verified_at
+		SELECT i.uid::text, i.title, COALESCE(i.reason, ''), i.verified_at, COALESCE(u.name, ''), mo.uid::text, mo.title,
+		       old.uid::text, old.title, n.uid::text, n.title, n.verified_at
 		FROM mom_items i
 		JOIN moms mo ON mo.id = i.mom_id
 		LEFT JOIN users u ON u.id = i.verified_by
 		LEFT JOIN mom_items old ON old.id = i.supersedes_id
 		LEFT JOIN LATERAL (
-			SELECT x.id, x.title, x.verified_at FROM mom_items x
+			SELECT x.uid, x.title, x.verified_at FROM mom_items x
 			WHERE x.supersedes_id = i.id AND x.status = 'verified'
 			ORDER BY x.verified_at DESC LIMIT 1
 		) n ON true
@@ -64,84 +64,6 @@ func (h *Handler) ListDecisions(c *fiber.Ctx) error {
 	return c.JSON(fiber.Map{"decisions": out})
 }
 
-type SearchHit struct {
-	Kind       string     `json:"kind"` // decision | action | mom
-	ID         int64      `json:"id"`   // item id, atau mom id untuk kind=mom
-	Title      string     `json:"title"`
-	Snippet    string     `json:"snippet"` // potongan teks; kata yang cocok diapit [[ ]]
-	MomID      int64      `json:"momId"`
-	MomTitle   string     `json:"momTitle"`
-	Date       *time.Time `json:"date"`
-	Superseded bool       `json:"superseded"`
-}
-
-// GET /projects/:id/search?q= — full-text search (tsvector 'simple') di keputusan, action item,
-// dan isi MoM (note + transkrip versi terbaru). Hanya data yang sudah terverifikasi/terbit,
-// kecuali PM/Admin yang juga melihat MoM draft.
-func (h *Handler) SearchProject(c *fiber.Ctx) error {
-	id, err := projectIDParam(c)
-	if err != nil {
-		return err
-	}
-	access, err := h.loadAccess(c, id)
-	if err != nil {
-		return err
-	}
-	q := strings.TrimSpace(c.Query("q"))
-	if q == "" {
-		return c.JSON(fiber.Map{"hits": []SearchHit{}})
-	}
-	if len([]rune(q)) > 200 {
-		return fiber.NewError(fiber.StatusBadRequest, "Kata kunci terlalu panjang")
-	}
-
-	tsq := prefixQuery(q)
-	if tsq == "" {
-		return c.JSON(fiber.Map{"hits": []SearchHit{}})
-	}
-	rows, err := h.db.Query(c.UserContext(), `
-		WITH q AS (SELECT to_tsquery('simple', $2) AS tsq),
-		opts AS (SELECT 'StartSel=[[, StopSel=]], MaxWords=30, MinWords=12, ShortWord=2, MaxFragments=1' AS o)
-		SELECT * FROM (
-			SELECT CASE WHEN i.type = 'decision' THEN 'decision' ELSE 'action' END, i.id, i.title,
-			       ts_headline('simple', COALESCE(NULLIF(i.reason, ''), i.title), q.tsq, opts.o),
-			       mo.id, mo.title, i.verified_at,
-			       EXISTS (SELECT 1 FROM mom_items n WHERE n.supersedes_id = i.id AND n.status = 'verified'),
-			       ts_rank(i.search_tsv, q.tsq) * CASE WHEN i.type = 'decision' THEN 2 ELSE 1 END
-			FROM mom_items i JOIN moms mo ON mo.id = i.mom_id, q, opts
-			WHERE i.project_id = $1 AND i.status = 'verified' AND i.type IN ('decision', 'action')
-			  AND i.search_tsv @@ q.tsq
-			UNION ALL
-			SELECT 'mom', mo.id, mo.title,
-			       ts_headline('simple', v.note || ' ' || v.transcript, q.tsq, opts.o),
-			       mo.id, mo.title, mo.meeting_date::timestamptz, false,
-			       ts_rank(v.search_tsv, q.tsq)
-			FROM moms mo
-			JOIN mom_versions v ON v.mom_id = mo.id AND v.version = mo.current_version, q, opts
-			WHERE mo.project_id = $1 AND ($3 OR mo.status = 'published')
-			  AND (v.search_tsv @@ q.tsq OR to_tsvector('simple', mo.title) @@ q.tsq)
-		) r
-		ORDER BY 9 DESC, 7 DESC NULLS LAST
-		LIMIT 50`, id, tsq, access.CanManage())
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	hits := []SearchHit{}
-	for rows.Next() {
-		var s SearchHit
-		var rank float32
-		if err := rows.Scan(&s.Kind, &s.ID, &s.Title, &s.Snippet, &s.MomID, &s.MomTitle, &s.Date, &s.Superseded, &rank); err != nil {
-			return err
-		}
-		hits = append(hits, s)
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	return c.JSON(fiber.Map{"hits": hits})
-}
-
 // prefixQuery: "warna aks" -> "warna:* & aks:*". Hanya huruf/angka yang dipakai, jadi input
 // bebas tidak pernah membuat error sintaks tsquery. Setiap kata dicocokkan sebagai awalan.
 func prefixQuery(q string) string {
@@ -158,15 +80,15 @@ func prefixQuery(q string) string {
 }
 
 type ActionItem struct {
-	ID         int64      `json:"id"`
+	ID         string     `json:"id"`
 	Title      string     `json:"title"`
-	AssigneeID *int64     `json:"assigneeId"`
+	AssigneeID *string    `json:"assigneeId"`
 	Assignee   string     `json:"assignee"`
 	DueDate    *string    `json:"dueDate"`
 	IsDone     bool       `json:"isDone"`
 	DoneBy     *string    `json:"doneBy"`
 	DoneAt     *time.Time `json:"doneAt"`
-	MomID      int64      `json:"momId"`
+	MomID      string     `json:"momId"`
 	MomTitle   string     `json:"momTitle"`
 	CanToggle  bool       `json:"canToggle"`
 }
@@ -174,7 +96,7 @@ type ActionItem struct {
 // GET /projects/:id/actions?done=all — action item dari MoM terbit. Default: yang belum selesai
 // + yang selesai dalam 7 hari terakhir (supaya centang tidak langsung hilang).
 func (h *Handler) ListActions(c *fiber.Ctx) error {
-	id, err := projectIDParam(c)
+	id, err := h.projectIDParam(c)
 	if err != nil {
 		return err
 	}
@@ -184,8 +106,8 @@ func (h *Handler) ListActions(c *fiber.Ctx) error {
 	}
 	all := c.Query("done") == "all"
 	rows, err := h.db.Query(c.UserContext(), `
-		SELECT i.id, i.title, i.assignee_id, COALESCE(u.name, ''), to_char(i.due_date, 'YYYY-MM-DD'),
-		       i.is_done, du.name, i.done_at, mo.id, mo.title
+		SELECT i.uid::text, i.title, i.assignee_id, u.uid::text, COALESCE(u.name, ''), to_char(i.due_date, 'YYYY-MM-DD'),
+		       i.is_done, du.name, i.done_at, mo.uid::text, mo.title
 		FROM mom_items i
 		JOIN moms mo ON mo.id = i.mom_id
 		LEFT JOIN users u ON u.id = i.assignee_id
@@ -201,11 +123,12 @@ func (h *Handler) ListActions(c *fiber.Ctx) error {
 	out := []ActionItem{}
 	for rows.Next() {
 		var a ActionItem
-		if err := rows.Scan(&a.ID, &a.Title, &a.AssigneeID, &a.Assignee, &a.DueDate, &a.IsDone,
+		var assignee *int64
+		if err := rows.Scan(&a.ID, &a.Title, &assignee, &a.AssigneeID, &a.Assignee, &a.DueDate, &a.IsDone,
 			&a.DoneBy, &a.DoneAt, &a.MomID, &a.MomTitle); err != nil {
 			return err
 		}
-		a.CanToggle = canToggleAction(access, a.AssigneeID, uid)
+		a.CanToggle = canToggleAction(access, assignee, uid)
 		out = append(out, a)
 	}
 	if err := rows.Err(); err != nil {
@@ -221,9 +144,10 @@ func canToggleAction(a projectAccess, assignee *int64, uid int64) bool {
 
 // PATCH /mom-items/:id/done  body {"done": true}
 func (h *Handler) SetActionDone(c *fiber.Ctx) error {
-	itemID, err := c.ParamsInt("id")
-	if err != nil || itemID <= 0 {
-		return fiber.NewError(fiber.StatusBadRequest, "ID item tidak valid")
+	itemUID := c.Params("id")
+	itemID, err := h.lookupID(c.UserContext(), entity{"mom_items", "Action item tidak ditemukan"}, itemUID)
+	if err != nil {
+		return err
 	}
 	var body struct {
 		Done bool `json:"done"`
@@ -261,12 +185,12 @@ func (h *Handler) SetActionDone(c *fiber.Ctx) error {
 		WHERE id = $1`, itemID, body.Done, uid); err != nil {
 		return err
 	}
-	return c.JSON(fiber.Map{"id": itemID, "isDone": body.Done})
+	return c.JSON(fiber.Map{"id": itemUID, "isDone": body.Done})
 }
 
 // POST /projects/:id/links — anggota proyek menambah link dokumen tingkat proyek.
 func (h *Handler) CreateLink(c *fiber.Ctx) error {
-	id, err := projectIDParam(c)
+	id, err := h.projectIDParam(c)
 	if err != nil {
 		return err
 	}
@@ -292,7 +216,7 @@ func (h *Handler) CreateLink(c *fiber.Ctx) error {
 	var l DocLink
 	if err := h.db.QueryRow(c.UserContext(), `
 		INSERT INTO document_links (project_id, label, url, kind, added_by) VALUES ($1, $2, $3, $4, $5)
-		RETURNING id, label, url, kind`,
+		RETURNING uid::text, label, url, kind`,
 		id, in.Label, in.URL, linkKind(in.URL), middleware.UserID(c)).Scan(&l.ID, &l.Label, &l.URL, &l.Kind); err != nil {
 		return err
 	}
@@ -301,9 +225,9 @@ func (h *Handler) CreateLink(c *fiber.Ctx) error {
 
 // DELETE /links/:id — link proyek; boleh dihapus PM/Admin atau yang menambahkannya.
 func (h *Handler) DeleteLink(c *fiber.Ctx) error {
-	linkID, err := c.ParamsInt("id")
-	if err != nil || linkID <= 0 {
-		return fiber.NewError(fiber.StatusBadRequest, "ID link tidak valid")
+	linkID, err := h.paramID(c, "id", entLink)
+	if err != nil {
+		return err
 	}
 	ctx := c.UserContext()
 	var projectID int64

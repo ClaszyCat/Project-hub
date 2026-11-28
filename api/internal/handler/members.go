@@ -7,7 +7,7 @@ import (
 
 // GET /users — direktori karyawan, untuk memilih anggota proyek.
 func (h *Handler) ListUsers(c *fiber.Ctx) error {
-	rows, err := h.db.Query(c.UserContext(), `SELECT id, name, email, role FROM users ORDER BY name`)
+	rows, err := h.db.Query(c.UserContext(), `SELECT uid::text, name, email, role FROM users ORDER BY name`)
 	if err != nil {
 		return err
 	}
@@ -29,7 +29,7 @@ func (h *Handler) ListUsers(c *fiber.Ctx) error {
 
 // GET /projects/:id/members — semua yang bisa membaca proyek.
 func (h *Handler) ListMembers(c *fiber.Ctx) error {
-	id, err := projectIDParam(c)
+	id, err := h.projectIDParam(c)
 	if err != nil {
 		return err
 	}
@@ -45,7 +45,7 @@ func (h *Handler) ListMembers(c *fiber.Ctx) error {
 
 func (h *Handler) queryMembers(c *fiber.Ctx, projectID int64) ([]Member, error) {
 	rows, err := h.db.Query(c.UserContext(), `
-		SELECT u.id, u.name, m.role FROM project_members m JOIN users u ON u.id = m.user_id
+		SELECT u.uid::text, u.name, m.role FROM project_members m JOIN users u ON u.id = m.user_id
 		WHERE m.project_id = $1 ORDER BY (m.role = 'pm') DESC, u.name`, projectID)
 	if err != nil {
 		return nil, err
@@ -64,7 +64,7 @@ func (h *Handler) queryMembers(c *fiber.Ctx, projectID int64) ([]Member, error) 
 }
 
 type memberInput struct {
-	UserID int64  `json:"userId"`
+	UserID string `json:"userId"`
 	Role   string `json:"role"`
 }
 
@@ -83,18 +83,15 @@ func (h *Handler) UpsertMember(c *fiber.Ctx) error {
 	}
 
 	ctx := c.UserContext()
+	userIDs, err := h.lookupIDs(ctx, entUser, []string{in.UserID}, "User tidak ditemukan")
+	if err != nil {
+		return err
+	}
 	err = pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
-		var exists bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE id = $1)`, in.UserID).Scan(&exists); err != nil {
-			return err
-		}
-		if !exists {
-			return fiber.NewError(fiber.StatusBadRequest, "User tidak ditemukan")
-		}
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO project_members (project_id, user_id, role) VALUES ($1, $2, $3)
 			ON CONFLICT (project_id, user_id) DO UPDATE SET role = EXCLUDED.role`,
-			id, in.UserID, in.Role); err != nil {
+			id, userIDs[0], in.Role); err != nil {
 			return err
 		}
 		return ensurePM(c, tx, id)
@@ -115,9 +112,9 @@ func (h *Handler) RemoveMember(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	userID, err := c.ParamsInt("userId")
-	if err != nil || userID <= 0 {
-		return fiber.NewError(fiber.StatusBadRequest, "ID user tidak valid")
+	userID, err := h.paramID(c, "userId", entUser)
+	if err != nil {
+		return err
 	}
 
 	ctx := c.UserContext()
@@ -143,7 +140,7 @@ func (h *Handler) RemoveMember(c *fiber.Ctx) error {
 }
 
 func (h *Handler) requireManage(c *fiber.Ctx) (int64, error) {
-	id, err := projectIDParam(c)
+	id, err := h.projectIDParam(c)
 	if err != nil {
 		return 0, err
 	}

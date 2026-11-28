@@ -48,7 +48,7 @@ export default function AdminUsers() {
   return (
     <>
       <div className="mb-[18px] flex flex-wrap items-center gap-3">
-        <div className="flex min-w-[300px] items-center gap-2 rounded-full border border-line bg-panel px-[18px] py-2.5 text-ink3">
+        <div className="flex w-full items-center gap-2 rounded-full border border-line bg-panel px-[18px] py-2.5 text-ink3 md:w-auto md:min-w-[300px]">
           <IconSearch />
           <input
             className="flex-1 bg-transparent text-ink outline-none placeholder:text-ink3"
@@ -85,7 +85,8 @@ export default function AdminUsers() {
         <div className="grid place-items-center py-16"><Spinner /></div>
       ) : (
         <Card className="mb-[22px] overflow-hidden">
-          <table className="w-full border-collapse">
+          <div className="overflow-x-auto">
+          <table className="w-full min-w-[760px] border-collapse">
             <thead>
               <tr className="border-b border-line text-left text-[11.5px] uppercase tracking-[0.16em] text-ink2">
                 <th className="px-5 py-4 font-medium">User</th>
@@ -141,12 +142,14 @@ export default function AdminUsers() {
               )}
             </tbody>
           </table>
+          </div>
         </Card>
       )}
 
       <Card className="overflow-hidden">
         <div className="px-6 pt-5"><SectionLabel>Hak akses per role global</SectionLabel></div>
-        <table className="w-full border-collapse text-sm">
+        <div className="overflow-x-auto">
+        <table className="w-full min-w-[560px] border-collapse text-sm">
           <thead>
             <tr className="border-y border-line text-left text-[11.5px] uppercase tracking-[0.16em] text-ink2">
               <th className="px-6 py-3 font-medium">Aksi</th>
@@ -166,6 +169,7 @@ export default function AdminUsers() {
             ))}
           </tbody>
         </table>
+        </div>
         <p className="px-6 py-4 text-[12.5px] text-ink2">
           "Sebagai PM proyek" artinya user diangkat jadi PM di proyek itu lewat Kelola anggota, apa pun role globalnya.
         </p>

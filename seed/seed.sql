@@ -6,7 +6,11 @@
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
-TRUNCATE comments, document_links, ai_runs, mom_items, mom_versions, moms,
+-- Pengaturan Admin (koneksi LLM) bukan data demo: simpan dulu, karena TRUNCATE users CASCADE
+-- ikut mengosongkan app_settings (kolom updated_by mengacu ke users).
+CREATE TEMP TABLE keep_settings ON COMMIT DROP AS SELECT key, value FROM app_settings;
+
+TRUNCATE comments, mom_attachments, document_links, ai_runs, mom_items, mom_versions, moms,
          project_members, project_services, services, projects, clients, users
          RESTART IDENTITY CASCADE;
 
@@ -113,5 +117,9 @@ INSERT INTO document_links (project_id, label, url, kind, added_by) VALUES
   (1, 'Brief proyek', 'https://www.notion.so/demo-nexa-brief', 'notion', 2),
   (2, 'Moodboard', 'https://www.figma.com/file/demo-arunika', 'figma', 2),
   (3, 'Prototype', 'https://www.figma.com/file/demo-kopi', 'figma', 3);
+
+-- Kembalikan pengaturan Admin (tanpa updated_by, karena user lama sudah direset).
+INSERT INTO app_settings (key, value) SELECT key, value FROM keep_settings
+ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;
 
 COMMIT;

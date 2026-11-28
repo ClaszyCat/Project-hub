@@ -10,7 +10,7 @@ import (
 )
 
 type ProjectSummary struct {
-	ID             int64     `json:"id"`
+	ID             string    `json:"id"`
 	Name           string    `json:"name"`
 	Client         string    `json:"client"`
 	Status         string    `json:"status"`
@@ -38,7 +38,7 @@ func (h *Handler) ListProjects(c *fiber.Ctx) error {
 	q := strings.TrimSpace(c.Query("q"))
 
 	rows, err := h.db.Query(ctx, `
-		SELECT p.id, p.name, cl.name, p.status, p.visibility,
+		SELECT p.uid::text, p.name, cl.name, p.status, p.visibility,
 		       COALESCE((SELECT array_agg(s.name ORDER BY s.sort_order, s.name)
 		                 FROM project_services ps JOIN services s ON s.id = ps.service_id
 		                 WHERE ps.project_id = p.id), '{}'::text[]),
@@ -92,31 +92,31 @@ func (h *Handler) ListProjects(c *fiber.Ctx) error {
 }
 
 type Member struct {
-	ID       int64  `json:"id"`
+	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Initials string `json:"initials"`
 	Role     string `json:"role"`
 }
 
 type DocLink struct {
-	ID    int64  `json:"id"`
+	ID    string `json:"id"`
 	Label string `json:"label"`
 	URL   string `json:"url"`
 	Kind  string `json:"kind"`
 }
 
 type Decision struct {
-	ID         int64      `json:"id"`
+	ID         string     `json:"id"`
 	Title      string     `json:"title"`
 	Reason     string     `json:"reason"`
 	VerifiedAt *time.Time `json:"verifiedAt"`
 	VerifiedBy string     `json:"verifiedBy"`
-	MomID      int64      `json:"momId"`
+	MomID      string     `json:"momId"`
 	MomTitle   string     `json:"momTitle"`
 }
 
 type ProjectDetail struct {
-	ID              int64      `json:"id"`
+	ID              string     `json:"id"`
 	Name            string     `json:"name"`
 	Client          string     `json:"client"`
 	Description     string     `json:"description"`
@@ -135,7 +135,7 @@ type ProjectDetail struct {
 // GET /projects/:id
 func (h *Handler) GetProject(c *fiber.Ctx) error {
 	ctx := c.UserContext()
-	id, err := projectIDParam(c)
+	id, err := h.projectIDParam(c)
 	if err != nil {
 		return err
 	}
@@ -152,7 +152,7 @@ func (h *Handler) GetProject(c *fiber.Ctx) error {
 		Links:         []DocLink{},
 	}
 	err = h.db.QueryRow(ctx, `
-		SELECT p.id, p.name, cl.name, p.description, p.status, p.visibility,
+		SELECT p.uid::text, p.name, cl.name, p.description, p.status, p.visibility,
 		       COALESCE((SELECT array_agg(s.name ORDER BY s.sort_order, s.name)
 		                 FROM project_services ps JOIN services s ON s.id = ps.service_id
 		                 WHERE ps.project_id = p.id), '{}'::text[]),
@@ -174,7 +174,7 @@ func (h *Handler) GetProject(c *fiber.Ctx) error {
 
 	// Referensi dokumen tingkat proyek
 	rows, err := h.db.Query(ctx, `
-		SELECT id, label, url, kind FROM document_links
+		SELECT uid::text, label, url, kind FROM document_links
 		WHERE project_id = $1 AND mom_id IS NULL ORDER BY id`, id)
 	if err != nil {
 		return err
@@ -204,7 +204,7 @@ func (h *Handler) GetProject(c *fiber.Ctx) error {
 // queryDecisions dipakai Overview (limit kecil) dan nanti Decision History.
 func (h *Handler) queryDecisions(c *fiber.Ctx, projectID int64, limit int) ([]Decision, error) {
 	rows, err := h.db.Query(c.UserContext(), `
-		SELECT i.id, i.title, COALESCE(i.reason, ''), i.verified_at, COALESCE(u.name, ''), mo.id, mo.title
+		SELECT i.uid::text, i.title, COALESCE(i.reason, ''), i.verified_at, COALESCE(u.name, ''), mo.uid::text, mo.title
 		FROM mom_items i
 		JOIN moms mo ON mo.id = i.mom_id
 		LEFT JOIN users u ON u.id = i.verified_by

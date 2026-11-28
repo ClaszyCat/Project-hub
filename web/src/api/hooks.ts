@@ -1,7 +1,9 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from './client'
+import { api, ApiError } from './client'
 import type {
-  ServiceAdmin, Profile, ProfileInput, ActionItem, DocLink, HistoryDecision, ItemPatch, LLMSettings, LLMSettingsInput, SearchHit, Lookups, Member, MemberInput, MomAnalysis, NewItem, MomDetail, MomInput, MomSummary, ProjectDetail, ProjectInput, AdminOverview, AdminUser,
+  Attachment,
+  AIRunRow, AIRunStats, ServiceProject,
+  GlobalHit, ServiceAdmin, Profile, ProfileInput, ActionItem, DocLink, HistoryDecision, ItemPatch, LLMSettings, LLMSettingsInput, Lookups, Member, MemberInput, MomAnalysis, NewItem, MomDetail, MomInput, MomSummary, ProjectDetail, ProjectInput, AdminOverview, AdminUser,
   ProjectListResponse, User,
 } from './types'
 
@@ -68,21 +70,21 @@ export function useCreateProject() {
   const invalidate = useInvalidateProjects()
   return useMutation({
     mutationFn: (body: ProjectInput) =>
-      api<{ id: number }>('/projects', { method: 'POST', body: JSON.stringify(body) }),
+      api<{ id: string }>('/projects', { method: 'POST', body: JSON.stringify(body) }),
     onSuccess: invalidate,
   })
 }
 
-export function useUpdateProject(id: number) {
+export function useUpdateProject(id: string) {
   const invalidate = useInvalidateProjects()
   return useMutation({
     mutationFn: (body: ProjectInput) =>
-      api<{ id: number }>(`/projects/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+      api<{ id: string }>(`/projects/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
     onSuccess: invalidate,
   })
 }
 
-export function useUpsertMember(projectId: number) {
+export function useUpsertMember(projectId: string) {
   const invalidate = useInvalidateProjects()
   return useMutation({
     mutationFn: (body: MemberInput) =>
@@ -91,10 +93,10 @@ export function useUpsertMember(projectId: number) {
   })
 }
 
-export function useRemoveMember(projectId: number) {
+export function useRemoveMember(projectId: string) {
   const invalidate = useInvalidateProjects()
   return useMutation({
-    mutationFn: (userId: number) =>
+    mutationFn: (userId: string) =>
       api<{ members: Member[] }>(`/projects/${projectId}/members/${userId}`, { method: 'DELETE' }),
     onSuccess: invalidate,
   })
@@ -123,14 +125,13 @@ export function useSaveMom(projectId: string, momId?: string) {
   return useMutation({
     mutationFn: (body: MomInput) =>
       momId
-        ? api<{ id: number; version: number }>(`/moms/${momId}`, { method: 'PUT', body: JSON.stringify(body) })
-        : api<{ id: number; version: number }>(`/projects/${projectId}/moms`, { method: 'POST', body: JSON.stringify(body) }),
+        ? api<{ id: string; version: number }>(`/moms/${momId}`, { method: 'PUT', body: JSON.stringify(body) })
+        : api<{ id: string; version: number }>(`/projects/${projectId}/moms`, { method: 'POST', body: JSON.stringify(body) }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['moms', projectId] })
       qc.invalidateQueries({ queryKey: ['mom'] })
       qc.invalidateQueries({ queryKey: ['projects'] })
       qc.invalidateQueries({ queryKey: ['actions', projectId] })
-      qc.invalidateQueries({ queryKey: ['search', projectId] })
     },
   })
 }
@@ -158,7 +159,6 @@ function useAnalysisMutation<V>(momId: string, projectId: string, fn: (v: V) => 
       qc.invalidateQueries({ queryKey: ['projects'] })
       qc.invalidateQueries({ queryKey: ['decisions', projectId] })
       qc.invalidateQueries({ queryKey: ['actions', projectId] })
-      qc.invalidateQueries({ queryKey: ['search', projectId] })
     },
   })
 }
@@ -169,7 +169,7 @@ export function useAnalyzeMom(momId: string, projectId: string) {
 }
 
 export function usePatchItem(momId: string, projectId: string) {
-  return useAnalysisMutation<{ id: number; patch: ItemPatch }>(momId, projectId, ({ id, patch }) =>
+  return useAnalysisMutation<{ id: string; patch: ItemPatch }>(momId, projectId, ({ id, patch }) =>
     api<MomAnalysis>(`/mom-items/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }))
 }
 
@@ -192,17 +192,6 @@ export function useDecisions(projectId: string | undefined) {
   })
 }
 
-export function useSearch(projectId: string | undefined, q: string) {
-  const term = q.trim()
-  return useQuery({
-    queryKey: ['search', projectId, term],
-    queryFn: () => api<{ hits: SearchHit[] }>(`/projects/${projectId}/search?q=${encodeURIComponent(term)}`),
-    select: (d) => d.hits,
-    enabled: !!projectId && term.length >= 2,
-    placeholderData: keepPreviousData,
-  })
-}
-
 export function useActions(projectId: string | undefined) {
   return useQuery({
     queryKey: ['actions', projectId],
@@ -216,8 +205,8 @@ export function useToggleAction(projectId: string) {
   const qc = useQueryClient()
   const key = ['actions', projectId]
   return useMutation({
-    mutationFn: ({ id, done }: { id: number; done: boolean }) =>
-      api<{ id: number; isDone: boolean }>(`/mom-items/${id}/done`, { method: 'PATCH', body: JSON.stringify({ done }) }),
+    mutationFn: ({ id, done }: { id: string; done: boolean }) =>
+      api<{ id: string; isDone: boolean }>(`/mom-items/${id}/done`, { method: 'PATCH', body: JSON.stringify({ done }) }),
     // Optimistic: centang langsung berubah, dikembalikan kalau gagal.
     onMutate: async ({ id, done }) => {
       await qc.cancelQueries({ queryKey: key })
@@ -243,7 +232,7 @@ export function useAddLink(projectId: string) {
 export function useDeleteLink(projectId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (id: number) => api<void>(`/links/${id}`, { method: 'DELETE' }),
+    mutationFn: (id: string) => api<void>(`/links/${id}`, { method: 'DELETE' }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['project', projectId] }),
   })
 }
@@ -339,6 +328,8 @@ function useServiceMutation<V>(fn: (v: V) => Promise<{ services: ServiceAdmin[] 
     mutationFn: fn,
     onSuccess: (d) => {
       qc.setQueryData(['admin', 'services'], d)
+      qc.invalidateQueries({ queryKey: ['admin', 'service-projects'] })
+      qc.invalidateQueries({ queryKey: ['admin', 'service-coverage'] })
       qc.invalidateQueries({ queryKey: ['lookups'] })
       qc.invalidateQueries({ queryKey: ['projects'] })
       qc.invalidateQueries({ queryKey: ['project'] })
@@ -352,16 +343,86 @@ export function useCreateService() {
 }
 
 export function useUpdateService() {
-  return useServiceMutation(({ id, ...body }: { id: number; name?: string; archived?: boolean }) =>
+  return useServiceMutation(({ id, ...body }: { id: string; name?: string; archived?: boolean }) =>
     api<{ services: ServiceAdmin[] }>(`/admin/services/${id}`, { method: 'PATCH', body: JSON.stringify(body) }))
 }
 
 export function useReorderServices() {
-  return useServiceMutation((ids: number[]) =>
+  return useServiceMutation((ids: string[]) =>
     api<{ services: ServiceAdmin[] }>('/admin/services/order', { method: 'PUT', body: JSON.stringify({ ids }) }))
 }
 
 export function useDeleteService() {
-  return useServiceMutation((id: number) =>
+  return useServiceMutation((id: string) =>
     api<{ services: ServiceAdmin[] }>(`/admin/services/${id}`, { method: 'DELETE' }))
+}
+
+export function useGlobalSearch(q: string) {
+  const term = q.trim()
+  return useQuery({
+    queryKey: ['global-search', term],
+    queryFn: () => api<{ hits: GlobalHit[] }>(`/search?q=${encodeURIComponent(term)}`),
+    select: (d) => d.hits,
+    enabled: term.length >= 2,
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
+  })
+}
+
+export function useAdminAIRuns(onlyFailed: boolean) {
+  return useQuery({
+    queryKey: ['admin', 'ai-runs', onlyFailed],
+    queryFn: () => api<{ stats: AIRunStats; runs: AIRunRow[] }>(`/admin/ai/runs${onlyFailed ? '?failed=1' : ''}`),
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function useServiceProjects(serviceId: string | null) {
+  return useQuery({
+    queryKey: ['admin', 'service-projects', serviceId],
+    queryFn: () => api<{ projects: ServiceProject[] }>(`/admin/services/${serviceId}/projects`),
+    select: (d) => d.projects,
+    enabled: !!serviceId,
+  })
+}
+
+export function useServiceCoverage() {
+  return useQuery({
+    queryKey: ['admin', 'service-coverage'],
+    queryFn: () => api<{ totalProjects: number; withoutService: ServiceProject[] }>('/admin/services/coverage'),
+  })
+}
+
+export function useAttachments(momId: string | undefined) {
+  return useQuery({
+    queryKey: ['attachments', momId],
+    queryFn: () => api<{ attachments: Attachment[] }>(`/moms/${momId}/attachments`),
+    select: (d) => d.attachments,
+    enabled: !!momId,
+  })
+}
+
+/** Upload multipart: fetch langsung karena api() selalu mengirim JSON. */
+export function useUploadAttachment(momId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ file, caption }: { file: Blob & { name?: string }; caption?: string }) => {
+      const fd = new FormData()
+      fd.append('file', file, file.name ?? 'foto.jpg')
+      if (caption) fd.append('caption', caption)
+      const res = await fetch(`/api/v1/moms/${momId}/attachments`, { method: 'POST', body: fd, credentials: 'include' })
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) throw new ApiError(res.status, body?.error ?? 'Gagal mengunggah foto')
+      return body as { attachments: Attachment[] }
+    },
+    onSuccess: (d) => qc.setQueryData(['attachments', momId], d),
+  })
+}
+
+export function useDeleteAttachment(momId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api<{ attachments: Attachment[] }>(`/attachments/${id}`, { method: 'DELETE' }),
+    onSuccess: (d) => qc.setQueryData(['attachments', momId], d),
+  })
 }

@@ -13,13 +13,13 @@ TRUNCATE comments, document_links, ai_runs, mom_items, mom_versions, moms,
 -- Users: 1 Admin, 2 Rina (PM), 3 Bima (staf), 4 Dewi (staf)
 -- Akun tim: 5 Yovi (PM), 6 Azka (staf, Dev), 7 Jihan (staf, QA)
 INSERT INTO users (name, email, password_hash, role) VALUES
-  ('Admin Dipa',     'admin@dipa.test', crypt('password123', gen_salt('bf', 10)), 'admin'),
-  ('Rina Pratama',   'rina@dipa.test',  crypt('password123', gen_salt('bf', 10)), 'pm'),
-  ('Bima Santoso',   'bima@dipa.test',  crypt('password123', gen_salt('bf', 10)), 'staf'),
-  ('Dewi Anggraini', 'dewi@dipa.test',  crypt('password123', gen_salt('bf', 10)), 'staf'),
-  ('Yovi',           'yovi@gmail.com',  crypt('password123', gen_salt('bf', 10)), 'pm'),
-  ('Azka',           'azka@gmail.com',  crypt('password123', gen_salt('bf', 10)), 'staf'),
-  ('Jihan',          'jihan@gmail.com', crypt('password123', gen_salt('bf', 10)), 'staf');
+  ('Admin Dipa Inhouse',     'admin@dipainhouse.com', crypt('password123', gen_salt('bf', 10)), 'admin'),
+  ('Rina Pratama',   'rina@dipainhouse.com',  crypt('password123', gen_salt('bf', 10)), 'pm'),
+  ('Bima Santoso',   'bima@dipainhouse.com',  crypt('password123', gen_salt('bf', 10)), 'staf'),
+  ('Dewi Anggraini', 'dewi@dipainhouse.com',  crypt('password123', gen_salt('bf', 10)), 'staf'),
+  ('Yovi',           'yovi@dipainhouse.com',  crypt('password123', gen_salt('bf', 10)), 'pm'),
+  ('Azka',           'azka@dipainhouse.com',  crypt('password123', gen_salt('bf', 10)), 'staf'),
+  ('Jihan',          'jihan@dipainhouse.com', crypt('password123', gen_salt('bf', 10)), 'staf');
 
 INSERT INTO clients (name) VALUES
   ('Nexa Financial Services'), ('Arunika Creative'), ('PT Senja Nusantara'),

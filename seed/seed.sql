@@ -38,8 +38,9 @@ INSERT INTO clients (name) VALUES
   ('Nexa Financial Services'), ('Arunika Creative'), ('PT Senja Nusantara'),
   ('Yayasan Cakra'), ('Lumina Beauty');
 
-INSERT INTO services (name) VALUES
-  ('UI/UX Design'), ('Website Development'), ('Branding'), ('Mobile App Design');
+-- Layanan kantor (Admin bisa menambah/mengarsipkan di Dashboard Admin -> Layanan)
+INSERT INTO services (name, sort_order) VALUES
+  ('Front End Dev', 1), ('UI/UX Design', 2), ('Graphic Design', 3), ('3D Design', 4), ('Motion Design', 5);
 
 -- Proyek 1..5
 INSERT INTO projects (client_id, name, description, status, visibility, created_by, updated_at) VALUES
@@ -49,8 +50,9 @@ INSERT INTO projects (client_id, name, description, status, visibility, created_
   (4, 'Portal Edukasi Cakra', 'Website portal kelas daring untuk yayasan pendidikan.', 'selesai', 'internal', 1, now() - interval '60 days'),
   (5, 'Lumina Skincare', 'Redesain e-commerce produk perawatan kulit.', 'ditunda', 'internal', 2, now() - interval '60 days');
 
+-- Nexa: UI/UX + FE · Arunika: Graphic + Motion + FE · Kopi Senja: UI/UX + 3D · Cakra: FE · Lumina: UI/UX
 INSERT INTO project_services (project_id, service_id) VALUES
-  (1, 1), (1, 2), (2, 3), (2, 2), (3, 4), (4, 2), (5, 1);
+  (1, 2), (1, 1), (2, 3), (2, 5), (2, 1), (3, 2), (3, 4), (4, 1), (5, 2);
 
 -- Bima jadi PM di Kopi Senja (role proyek bisa beda dengan role global)
 INSERT INTO project_members (project_id, user_id, role) VALUES

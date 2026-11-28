@@ -5,6 +5,7 @@ import { Pill, Spinner } from '../../components/ui'
 const TABS = [
   { to: '', label: 'Ringkasan', end: true },
   { to: 'user', label: 'User & Role' },
+  { to: 'layanan', label: 'Layanan' },
   { to: 'ai', label: 'Koneksi AI' },
   { to: 'undangan', label: 'Undangan', soon: true },
 ]

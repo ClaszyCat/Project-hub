@@ -16,6 +16,7 @@ import AdminOverview from './pages/admin/AdminOverview'
 import AdminUsers from './pages/admin/AdminUsers'
 import AISettings from './pages/admin/AISettings'
 import AdminInvites from './pages/admin/AdminInvites'
+import AdminServices from './pages/admin/AdminServices'
 
 export default function App() {
   return (
@@ -39,6 +40,7 @@ export default function App() {
           <Route path="/dashboard/admin" element={<AdminLayout />}>
             <Route index element={<AdminOverview />} />
             <Route path="user" element={<AdminUsers />} />
+            <Route path="layanan" element={<AdminServices />} />
             <Route path="ai" element={<AISettings />} />
             <Route path="undangan" element={<AdminInvites />} />
           </Route>

@@ -39,7 +39,7 @@ func (h *Handler) ListProjects(c *fiber.Ctx) error {
 
 	rows, err := h.db.Query(ctx, `
 		SELECT p.id, p.name, cl.name, p.status, p.visibility,
-		       COALESCE((SELECT array_agg(s.name ORDER BY s.name)
+		       COALESCE((SELECT array_agg(s.name ORDER BY s.sort_order, s.name)
 		                 FROM project_services ps JOIN services s ON s.id = ps.service_id
 		                 WHERE ps.project_id = p.id), '{}'::text[]),
 		       (SELECT u.name FROM project_members m JOIN users u ON u.id = m.user_id
@@ -153,7 +153,7 @@ func (h *Handler) GetProject(c *fiber.Ctx) error {
 	}
 	err = h.db.QueryRow(ctx, `
 		SELECT p.id, p.name, cl.name, p.description, p.status, p.visibility,
-		       COALESCE((SELECT array_agg(s.name ORDER BY s.name)
+		       COALESCE((SELECT array_agg(s.name ORDER BY s.sort_order, s.name)
 		                 FROM project_services ps JOIN services s ON s.id = ps.service_id
 		                 WHERE ps.project_id = p.id), '{}'::text[]),
 		       (SELECT count(*) FROM mom_items i WHERE i.project_id = p.id AND i.status IN ('suggested', 'approved'))

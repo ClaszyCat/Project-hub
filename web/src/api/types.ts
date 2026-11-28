@@ -332,3 +332,12 @@ export interface AdminUser extends User {
   projects: { id: number; name: string; role: ProjectRole }[]
   createdAt: string
 }
+
+/** GET /admin/services */
+export interface ServiceAdmin {
+  id: number
+  name: string
+  sortOrder: number
+  archivedAt: string | null
+  projectCount: number
+}

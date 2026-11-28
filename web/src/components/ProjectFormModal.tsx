@@ -101,7 +101,8 @@ function ProjectForm({ project, onDone }: { project?: ProjectDetail; onDone: () 
       <div className="mb-5">
         <span className="mb-1.5 block text-[13px] font-medium text-ink2">Layanan</span>
         <div className="flex flex-wrap gap-2">
-          {lookups?.services.map((s) => {
+          {/* Layanan aktif + layanan lama proyek ini yang sudah diarsipkan Admin (supaya tidak hilang diam-diam) */}
+          {[...(lookups?.services ?? []), ...(project?.services ?? []).filter((x) => !lookups?.services.includes(x))].map((s) => {
             const on = services.includes(s)
             return (
               <button

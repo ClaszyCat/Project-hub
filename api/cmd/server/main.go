@@ -83,6 +83,11 @@ func main() {
 	// Admin
 	api.Get("/admin/overview", auth, h.AdminOverview)
 	api.Get("/admin/users", auth, h.AdminListUsers)
+	api.Get("/admin/services", auth, h.AdminListServices)
+	api.Post("/admin/services", auth, h.AdminCreateService)
+	api.Put("/admin/services/order", auth, h.AdminReorderServices)
+	api.Patch("/admin/services/:id", auth, h.AdminUpdateService)
+	api.Delete("/admin/services/:id", auth, h.AdminDeleteService)
 	api.Get("/admin/settings/llm", auth, h.GetLLMSettings)
 	api.Put("/admin/settings/llm", auth, h.PutLLMSettings)
 	api.Post("/admin/settings/llm/models", auth, h.TestLLMSettings)

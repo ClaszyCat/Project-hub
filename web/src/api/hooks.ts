@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './client'
 import type {
-  Profile, ProfileInput, ActionItem, DocLink, HistoryDecision, ItemPatch, LLMSettings, LLMSettingsInput, SearchHit, Lookups, Member, MemberInput, MomAnalysis, NewItem, MomDetail, MomInput, MomSummary, ProjectDetail, ProjectInput, AdminOverview, AdminUser,
+  ServiceAdmin, Profile, ProfileInput, ActionItem, DocLink, HistoryDecision, ItemPatch, LLMSettings, LLMSettingsInput, SearchHit, Lookups, Member, MemberInput, MomAnalysis, NewItem, MomDetail, MomInput, MomSummary, ProjectDetail, ProjectInput, AdminOverview, AdminUser,
   ProjectListResponse, User,
 } from './types'
 
@@ -322,4 +322,46 @@ export function useAdminUsers() {
     queryFn: () => api<{ users: AdminUser[] }>('/admin/users'),
     select: (d) => d.users,
   })
+}
+
+export function useAdminServices() {
+  return useQuery({
+    queryKey: ['admin', 'services'],
+    queryFn: () => api<{ services: ServiceAdmin[] }>('/admin/services'),
+    select: (d) => d.services,
+  })
+}
+
+/** Semua aksi layanan mengembalikan daftar terbaru; pilihan di form proyek ikut di-refresh. */
+function useServiceMutation<V>(fn: (v: V) => Promise<{ services: ServiceAdmin[] }>) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (d) => {
+      qc.setQueryData(['admin', 'services'], d)
+      qc.invalidateQueries({ queryKey: ['lookups'] })
+      qc.invalidateQueries({ queryKey: ['projects'] })
+      qc.invalidateQueries({ queryKey: ['project'] })
+    },
+  })
+}
+
+export function useCreateService() {
+  return useServiceMutation((name: string) =>
+    api<{ services: ServiceAdmin[] }>('/admin/services', { method: 'POST', body: JSON.stringify({ name }) }))
+}
+
+export function useUpdateService() {
+  return useServiceMutation(({ id, ...body }: { id: number; name?: string; archived?: boolean }) =>
+    api<{ services: ServiceAdmin[] }>(`/admin/services/${id}`, { method: 'PATCH', body: JSON.stringify(body) }))
+}
+
+export function useReorderServices() {
+  return useServiceMutation((ids: number[]) =>
+    api<{ services: ServiceAdmin[] }>('/admin/services/order', { method: 'PUT', body: JSON.stringify({ ids }) }))
+}
+
+export function useDeleteService() {
+  return useServiceMutation((id: number) =>
+    api<{ services: ServiceAdmin[] }>(`/admin/services/${id}`, { method: 'DELETE' }))
 }

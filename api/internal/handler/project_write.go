@@ -21,7 +21,7 @@ func (h *Handler) GetLookups(c *fiber.Ctx) error {
 	out := Lookups{Clients: []string{}, Services: []string{}}
 	if err := h.db.QueryRow(ctx, `
 		SELECT COALESCE((SELECT array_agg(name ORDER BY name) FROM clients), '{}'::text[]),
-		       COALESCE((SELECT array_agg(name ORDER BY name) FROM services), '{}'::text[])`,
+		       COALESCE((SELECT array_agg(name ORDER BY sort_order, name) FROM services WHERE archived_at IS NULL), '{}'::text[])`,
 	).Scan(&out.Clients, &out.Services); err != nil {
 		return err
 	}
@@ -102,7 +102,7 @@ func (h *Handler) CreateProject(c *fiber.Ctx) error {
 			return err
 		}
 		if in.Services != nil {
-			if err := setServices(ctx, tx, id, *in.Services); err != nil {
+			if err := setServices(ctx, tx, id, *in.Services, nil); err != nil {
 				return err
 			}
 		}
@@ -160,10 +160,16 @@ func (h *Handler) UpdateProject(c *fiber.Ctx) error {
 			return err
 		}
 		if in.Services != nil {
+			var old []string
+			if err := tx.QueryRow(ctx, `
+				SELECT COALESCE(array_agg(s.name), '{}'::text[]) FROM project_services ps
+				JOIN services s ON s.id = ps.service_id WHERE ps.project_id = $1`, id).Scan(&old); err != nil {
+				return err
+			}
 			if _, err := tx.Exec(ctx, `DELETE FROM project_services WHERE project_id = $1`, id); err != nil {
 				return err
 			}
-			return setServices(ctx, tx, id, *in.Services)
+			return setServices(ctx, tx, id, *in.Services, old)
 		}
 		return nil
 	})
@@ -183,14 +189,16 @@ func upsertClient(ctx context.Context, tx pgx.Tx, name string) (int64, error) {
 }
 
 // setServices: nama layanan harus sudah ada di tabel services.
-func setServices(ctx context.Context, tx pgx.Tx, projectID int64, names []string) error {
+// Layanan yang diarsipkan hanya boleh tetap ada kalau proyek sudah memakainya (keep), bukan dipilih baru.
+func setServices(ctx context.Context, tx pgx.Tx, projectID int64, names []string, keep []string) error {
 	if len(names) == 0 {
 		return nil
 	}
 	tag, err := tx.Exec(ctx, `
 		INSERT INTO project_services (project_id, service_id)
-		SELECT $1, s.id FROM services s WHERE s.name = ANY($2)
-		ON CONFLICT DO NOTHING`, projectID, names)
+		SELECT $1, s.id FROM services s
+		WHERE s.name = ANY($2) AND (s.archived_at IS NULL OR s.name = ANY($3))
+		ON CONFLICT DO NOTHING`, projectID, names, keep)
 	if err != nil {
 		return err
 	}
@@ -199,7 +207,7 @@ func setServices(ctx context.Context, tx pgx.Tx, projectID int64, names []string
 		unique[n] = true
 	}
 	if tag.RowsAffected() != int64(len(unique)) {
-		return fiber.NewError(fiber.StatusBadRequest, "Ada layanan yang tidak dikenal")
+		return fiber.NewError(fiber.StatusBadRequest, "Ada layanan yang tidak dikenal atau sudah diarsipkan")
 	}
 	return nil
 }

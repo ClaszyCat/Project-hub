@@ -1,0 +1,315 @@
+package handler
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"time"
+
+	"github.com/gofiber/fiber/v2"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/dipa/project-hub/api/internal/ai"
+	"github.com/dipa/project-hub/api/internal/middleware"
+)
+
+const (
+	analyzeTimeout    = 30 * time.Second
+	pastDecisionLimit = 30
+)
+
+type MomItem struct {
+	ID           int64      `json:"id"`
+	Type         string     `json:"type"` // decision | reference
+	Title        string     `json:"title"`
+	Reason       string     `json:"reason"`
+	URL          string     `json:"url"`
+	Status       string     `json:"status"` // suggested | verified | rejected
+	Source       string     `json:"source"` // ai | manual
+	SupersedesID *int64     `json:"supersedesId"`
+	Supersedes   *string    `json:"supersedes"` // judul keputusan lama
+	VerifiedBy   *string    `json:"verifiedBy"`
+	VerifiedAt   *time.Time `json:"verifiedAt"`
+}
+
+type AIRunInfo struct {
+	Model         string    `json:"model"`
+	PromptVersion string    `json:"promptVersion"`
+	Error         *string   `json:"error"`
+	LatencyMs     int       `json:"latencyMs"`
+	CreatedAt     time.Time `json:"createdAt"`
+	Version       int       `json:"version"` // versi MoM yang dianalisis
+}
+
+type MomAnalysis struct {
+	Items    []MomItem    `json:"items"`
+	Warnings []ai.Warning `json:"warnings"`
+	LastRun  *AIRunInfo   `json:"lastRun"`
+}
+
+// GET /moms/:id/analysis — hasil analisis terakhir + item review. PM proyek/Admin.
+func (h *Handler) GetMomAnalysis(c *fiber.Ctx) error {
+	momID, err := momIDParam(c)
+	if err != nil {
+		return err
+	}
+	ref, err := h.loadMom(c, momID)
+	if err != nil {
+		return err
+	}
+	if !ref.access.CanManage() {
+		return fiber.NewError(fiber.StatusForbidden, "Hanya PM proyek atau Admin yang bisa melihat hasil analisis")
+	}
+	a, err := h.queryAnalysis(c.UserContext(), momID)
+	if err != nil {
+		return err
+	}
+	return c.JSON(a)
+}
+
+// POST /moms/:id/analyze — panggil LLM, simpan ke ai_runs, ganti saran AI yang belum direview.
+func (h *Handler) AnalyzeMom(c *fiber.Ctx) error {
+	momID, err := momIDParam(c)
+	if err != nil {
+		return err
+	}
+	ref, err := h.loadMom(c, momID)
+	if err != nil {
+		return err
+	}
+	if !ref.access.CanManage() {
+		return fiber.NewError(fiber.StatusForbidden, "Hanya PM proyek atau Admin yang bisa menjalankan analisis")
+	}
+	if h.ai == nil {
+		return fiber.NewError(fiber.StatusServiceUnavailable, "AI belum dikonfigurasi. Isi LLM_BASE_URL di .env, lalu restart API.")
+	}
+
+	ctx := c.UserContext()
+	in, versionID, err := h.buildAIInput(ctx, momID, ref.projectID)
+	if err != nil {
+		return err
+	}
+	if in.Note == "" && in.Transcript == "" {
+		return fiber.NewError(fiber.StatusBadRequest, "Isi Note atau transkrip dulu, lalu simpan, sebelum analisis")
+	}
+
+	aiCtx, cancel := context.WithTimeout(ctx, analyzeTimeout)
+	defer cancel()
+	start := time.Now()
+	out, model, raw, aiErr := h.ai.Analyze(aiCtx, in)
+	latency := int(time.Since(start).Milliseconds())
+	uid := middleware.UserID(c)
+
+	if aiErr != nil {
+		msg := aiErr.Error()
+		if errors.Is(aiCtx.Err(), context.DeadlineExceeded) {
+			msg = "AI tidak merespons dalam 30 detik"
+		}
+		log.Printf("analyze mom %d gagal (model %q): %v", momID, model, aiErr)
+		if model == "" {
+			model = "unknown"
+		}
+		var rawJSON any
+		if raw != "" {
+			rawJSON = map[string]string{"raw": raw}
+		}
+		if _, err := h.db.Exec(ctx, `
+			INSERT INTO ai_runs (mom_version_id, model, prompt_version, output, error, latency_ms, created_by)
+			VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+			versionID, model, ai.PromptVersion, rawJSON, msg, latency, uid); err != nil {
+			return err
+		}
+		return fiber.NewError(fiber.StatusBadGateway,
+			"Analisis AI gagal: "+msg+". Coba lagi, atau tambahkan keputusan secara manual.")
+	}
+
+	warnings := computeWarnings(in, out)
+	err = pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO ai_runs (mom_version_id, model, prompt_version, output, warnings, latency_ms, created_by)
+			VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+			versionID, model, ai.PromptVersion, out, warnings, latency, uid); err != nil {
+			return err
+		}
+		// Analisis ulang menggantikan saran AI yang belum direview.
+		// Item yang sudah disetujui/ditolak/ditambah manual tidak disentuh.
+		if _, err := tx.Exec(ctx, `
+			DELETE FROM mom_items WHERE mom_id = $1 AND source = 'ai' AND status = 'suggested'`, momID); err != nil {
+			return err
+		}
+		for _, d := range out.Decisions {
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO mom_items (mom_id, mom_version_id, project_id, type, title, reason, supersedes_id, source)
+				VALUES ($1, $2, $3, 'decision', $4, NULLIF($5, ''), $6, 'ai')`,
+				momID, versionID, ref.projectID, d.Title, d.Reason, d.ConflictsWithID); err != nil {
+				return err
+			}
+		}
+		for _, r := range out.References {
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO mom_items (mom_id, mom_version_id, project_id, type, title, url, source)
+				VALUES ($1, $2, $3, 'reference', $4, $5, 'ai')`,
+				momID, versionID, ref.projectID, r.Label, r.URL); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(ctx, `
+			UPDATE moms SET status = CASE WHEN status = 'draft' THEN 'review' ELSE status END, updated_at = now()
+			WHERE id = $1`, momID)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+
+	a, err := h.queryAnalysis(ctx, momID)
+	if err != nil {
+		return err
+	}
+	return c.JSON(a)
+}
+
+// buildAIInput menyusun input AI dari versi MoM saat ini + 30 keputusan terverifikasi terakhir.
+func (h *Handler) buildAIInput(ctx context.Context, momID, projectID int64) (ai.Input, int64, error) {
+	var in ai.Input
+	var versionID int64
+	var sowJSON []byte
+	err := h.db.QueryRow(ctx, `
+		SELECT v.id, p.name, m.title, to_char(m.meeting_date, 'YYYY-MM-DD'),
+		       COALESCE((SELECT array_agg(u.name ORDER BY u.name)
+		                 FROM jsonb_array_elements(v.participants) e
+		                 JOIN users u ON u.id = (e->>'userId')::bigint), '{}'::text[]),
+		       COALESCE((SELECT jsonb_agg(jsonb_build_object(
+		                    'Assignee', COALESCE(u.name, '?'),
+		                    'Task', e->>'task',
+		                    'DueDate', COALESCE(e->>'dueDate', '')))
+		                 FROM jsonb_array_elements(v.scope_of_work) e
+		                 LEFT JOIN users u ON u.id = (e->>'assigneeId')::bigint), '[]'::jsonb),
+		       v.note, v.transcript
+		FROM moms m
+		JOIN projects p ON p.id = m.project_id
+		JOIN mom_versions v ON v.mom_id = m.id AND v.version = m.current_version
+		WHERE m.id = $1`, momID,
+	).Scan(&versionID, &in.ProjectName, &in.MomTitle, &in.MeetingDate, &in.Participants, &sowJSON, &in.Note, &in.Transcript)
+	if err != nil {
+		return in, 0, err
+	}
+	if err := json.Unmarshal(sowJSON, &in.ScopeOfWork); err != nil {
+		return in, 0, err
+	}
+
+	rows, err := h.db.Query(ctx, `
+		SELECT i.id, i.title, COALESCE(i.reason, ''), to_char(i.verified_at, 'YYYY-MM-DD'), mo.title
+		FROM mom_items i JOIN moms mo ON mo.id = i.mom_id
+		WHERE i.project_id = $1 AND i.type = 'decision' AND i.status = 'verified' AND i.mom_id <> $2
+		  AND NOT EXISTS (SELECT 1 FROM mom_items n WHERE n.supersedes_id = i.id AND n.status = 'verified')
+		ORDER BY i.verified_at DESC NULLS LAST
+		LIMIT $3`, projectID, momID, pastDecisionLimit)
+	if err != nil {
+		return in, 0, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p ai.PastDecision
+		if err := rows.Scan(&p.ID, &p.Title, &p.Reason, &p.Date, &p.MomTitle); err != nil {
+			return in, 0, err
+		}
+		in.Past = append(in.Past, p)
+	}
+	return in, versionID, rows.Err()
+}
+
+// computeWarnings: peringatan yang bisa dihitung dari data terstruktur dibuat di sini
+// (lebih andal daripada meminta LLM), lalu digabung dengan missing_from_mom dari LLM.
+func computeWarnings(in ai.Input, out ai.Output) []ai.Warning {
+	past := map[int64]ai.PastDecision{}
+	for _, p := range in.Past {
+		past[p.ID] = p
+	}
+	w := []ai.Warning{}
+	for _, d := range out.Decisions {
+		if d.ConflictsWithID != nil {
+			p := past[*d.ConflictsWithID]
+			w = append(w, ai.Warning{
+				Type:    "conflict",
+				Message: fmt.Sprintf("“%s”: pada %s sudah diputuskan “%s” (%s).", d.Title, p.Date, p.Title, p.MomTitle),
+				Ref:     d.Title,
+			})
+		}
+	}
+	for _, t := range in.ScopeOfWork {
+		if t.DueDate == "" {
+			w = append(w, ai.Warning{Type: "no_due_date", Message: fmt.Sprintf("%s, “%s”", t.Assignee, t.Task), Ref: t.Task})
+		}
+	}
+	for _, d := range out.Decisions {
+		if d.Reason == "" {
+			w = append(w, ai.Warning{
+				Type:    "no_reason",
+				Message: fmt.Sprintf("“%s”. Tambahkan alasannya supaya mudah dipahami tim yang bergabung belakangan.", d.Title),
+				Ref:     d.Title,
+			})
+		}
+	}
+	return append(w, out.Warnings...)
+}
+
+func (h *Handler) queryAnalysis(ctx context.Context, momID int64) (*MomAnalysis, error) {
+	a := &MomAnalysis{Items: []MomItem{}, Warnings: []ai.Warning{}}
+
+	var run AIRunInfo
+	var warnings []byte
+	err := h.db.QueryRow(ctx, `
+		SELECT r.model, r.prompt_version, r.error, COALESCE(r.latency_ms, 0), r.created_at, v.version, r.warnings
+		FROM ai_runs r JOIN mom_versions v ON v.id = r.mom_version_id
+		WHERE v.mom_id = $1 ORDER BY r.created_at DESC LIMIT 1`, momID,
+	).Scan(&run.Model, &run.PromptVersion, &run.Error, &run.LatencyMs, &run.CreatedAt, &run.Version, &warnings)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, err
+	}
+	if err == nil {
+		a.LastRun = &run
+		if run.Error == nil {
+			if err := json.Unmarshal(warnings, &a.Warnings); err != nil {
+				return nil, err
+			}
+		} else {
+			// Run terakhir gagal: tampilkan peringatan dari run sukses sebelumnya.
+			var prev []byte
+			err := h.db.QueryRow(ctx, `
+				SELECT r.warnings FROM ai_runs r JOIN mom_versions v ON v.id = r.mom_version_id
+				WHERE v.mom_id = $1 AND r.error IS NULL ORDER BY r.created_at DESC LIMIT 1`, momID).Scan(&prev)
+			if err == nil {
+				if err := json.Unmarshal(prev, &a.Warnings); err != nil {
+					return nil, err
+				}
+			} else if !errors.Is(err, pgx.ErrNoRows) {
+				return nil, err
+			}
+		}
+	}
+
+	rows, err := h.db.Query(ctx, `
+		SELECT i.id, i.type, i.title, COALESCE(i.reason, ''), COALESCE(i.url, ''), i.status, i.source,
+		       i.supersedes_id, old.title, u.name, i.verified_at
+		FROM mom_items i
+		LEFT JOIN mom_items old ON old.id = i.supersedes_id
+		LEFT JOIN users u ON u.id = i.verified_by
+		WHERE i.mom_id = $1 AND i.type IN ('decision', 'reference')
+		ORDER BY (i.type = 'decision') DESC, i.id`, momID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var it MomItem
+		if err := rows.Scan(&it.ID, &it.Type, &it.Title, &it.Reason, &it.URL, &it.Status, &it.Source,
+			&it.SupersedesID, &it.Supersedes, &it.VerifiedBy, &it.VerifiedAt); err != nil {
+			return nil, err
+		}
+		a.Items = append(a.Items, it)
+	}
+	return a, rows.Err()
+}

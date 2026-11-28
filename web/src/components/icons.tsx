@@ -70,3 +70,8 @@ export const IconVideo = (p: P) => (
 export const IconLink = (p: P) => (
   <Svg {...p}><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1" /></Svg>
 )
+export const IconWarn = (p: P) => (
+  <Svg {...p}><path d="M12 3 2 21h20zM12 10v5M12 18h.01" /></Svg>
+)
+export const IconClock = (p: P) => <Svg {...p}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></Svg>
+export const IconInfo = (p: P) => <Svg {...p}><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></Svg>

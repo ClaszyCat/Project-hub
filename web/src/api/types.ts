@@ -161,3 +161,41 @@ export interface MomInput {
   transcript: string
   links: { label: string; url: string }[]
 }
+
+export type WarningType = 'conflict' | 'no_reason' | 'no_due_date' | 'missing_from_mom'
+
+export interface AIWarning {
+  type: WarningType
+  message: string
+  ref: string
+}
+
+export interface MomItem {
+  id: number
+  type: 'decision' | 'reference'
+  title: string
+  reason: string
+  url: string
+  status: 'suggested' | 'verified' | 'rejected'
+  source: 'ai' | 'manual'
+  supersedesId: number | null
+  supersedes: string | null
+  verifiedBy: string | null
+  verifiedAt: string | null
+}
+
+export interface AIRunInfo {
+  model: string
+  promptVersion: string
+  error: string | null
+  latencyMs: number
+  createdAt: string
+  version: number
+}
+
+/** GET /moms/:id/analysis dan POST /moms/:id/analyze */
+export interface MomAnalysis {
+  items: MomItem[]
+  warnings: AIWarning[]
+  lastRun: AIRunInfo | null
+}

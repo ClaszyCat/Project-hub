@@ -8,16 +8,22 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/dipa/project-hub/api/internal/ai"
 	"github.com/dipa/project-hub/api/internal/config"
 )
 
 type Handler struct {
 	db  *pgxpool.Pool
 	cfg config.Config
+	ai  *ai.Client // nil kalau LLM_BASE_URL kosong
 }
 
 func New(db *pgxpool.Pool, cfg config.Config) *Handler {
-	return &Handler{db: db, cfg: cfg}
+	h := &Handler{db: db, cfg: cfg}
+	if cfg.LLMBaseURL != "" {
+		h.ai = ai.New(cfg.LLMBaseURL, cfg.LLMAPIKey, cfg.LLMModel)
+	}
+	return h
 }
 
 func (h *Handler) Health(c *fiber.Ctx) error {

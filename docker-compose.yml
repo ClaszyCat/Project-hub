@@ -32,6 +32,8 @@ services:
     environment:
       DATABASE_URL: postgres://projecthub:projecthub@db:5432/projecthub?sslmode=disable
       PORT: "8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # supaya LLM yang jalan di laptop bisa diakses dari container
     ports:
       - "${API_PORT:-8080}:8080"   # ganti API_PORT di .env kalau 8080 sudah dipakai (mis. Oracle listener)
     volumes:

@@ -4,7 +4,8 @@ import { useMom, useProject, useSaveMom } from '../../api/hooks'
 import type { MomDetail, MomInput, ProjectDetail, SowRow } from '../../api/types'
 import { fieldClass } from '../../components/Modal'
 import { Avatar, Button, Card, ErrorBox, Pill, SectionLabel, Spinner } from '../../components/ui'
-import { IconExt, IconPlus, IconSpark, IconVideo } from '../../components/icons'
+import { IconExt, IconPlus, IconVideo } from '../../components/icons'
+import AIPanel from '../../components/AIPanel'
 import { longDate, momStatusLabel, momStatusTone, timeAgo, todayYMD } from '../../lib/format'
 import Placeholder from '../Placeholder'
 
@@ -111,17 +112,23 @@ function MomForm({
   const toggleParticipant = (uid: number) =>
     setParticipants((cur) => (cur.includes(uid) ? cur.filter((x) => x !== uid) : [...cur, uid]))
 
+  const body: MomInput = {
+    title, meetingDate, fathomUrl, participants, note, transcript,
+    // Baris yang benar-benar kosong diabaikan, bukan dianggap error
+    scopeOfWork: sow.filter((r) => r.task.trim() || r.assigneeId),
+    links: links.filter((l) => l.url.trim()),
+  }
+  // Snapshot isi yang terakhir tersimpan; beda = ada perubahan belum disimpan.
+  const [savedSnapshot, setSavedSnapshot] = useState(() => (mom ? JSON.stringify(body) : ''))
+  const dirty = JSON.stringify(body) !== savedSnapshot
+
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    const body: MomInput = {
-      title, meetingDate, fathomUrl, participants, note, transcript,
-      // Baris yang benar-benar kosong diabaikan, bukan dianggap error
-      scopeOfWork: sow.filter((r) => r.task.trim() || r.assigneeId),
-      links: links.filter((l) => l.url.trim()),
-    }
+    const snapshot = JSON.stringify(body)
     save.mutate(body, {
       onSuccess: (r) => {
         setSaved(true)
+        setSavedSnapshot(snapshot)
         onVersion(undefined)
         if (!mom) navigate(`../mom/${r.id}`, { replace: true })
       },
@@ -131,14 +138,14 @@ function MomForm({
   const willVersion = mom?.status === 'published'
 
   return (
-    <form onSubmit={submit} onChange={() => setSaved(false)}>
+    <form onSubmit={submit}>
       <MomHeader
         mom={mom}
         title={mom ? mom.title : 'MoM baru'}
         right={
           <div className="flex items-center gap-3">
             {mom && <VersionPicker mom={mom} onVersion={onVersion} />}
-            {saved && !save.isPending && <span className="text-sm text-ok">Tersimpan</span>}
+            {saved && !dirty && !save.isPending && <span className="text-sm text-ok">Tersimpan</span>}
             <Button type="submit" variant="dark" disabled={save.isPending}>
               {save.isPending ? 'Menyimpan…' : willVersion ? `Simpan sebagai v${mom.currentVersion + 1}` : 'Simpan draf'}
             </Button>
@@ -241,19 +248,7 @@ function MomForm({
           </Labeled>
         </Card>
 
-        <Card className="px-[26px] py-6">
-          <SectionLabel>Analisis AI</SectionLabel>
-          <div className="py-8 text-center text-ink2">
-            <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-soft text-ink"><IconSpark /></div>
-            <b className="font-semibold text-ink">{mom ? 'Belum dianalisis' : 'Simpan draf dulu'}</b>
-            <p className="mb-4 mt-1.5 text-[13px]">
-              AI akan menarik keputusan dan file dari MoM, lalu menandai yang belum lengkap. Anda tetap yang memverifikasi.
-            </p>
-            <Button type="button" variant="dark" disabled title="Menyusul">
-              <IconSpark />Analisis dengan AI
-            </Button>
-          </div>
-        </Card>
+        <AIPanel mom={mom} dirty={dirty} />
       </div>
     </form>
   )

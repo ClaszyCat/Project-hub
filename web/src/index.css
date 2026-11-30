@@ -122,6 +122,16 @@ select option {
   to { opacity: 1; transform: none; }
 }
 .palette-backdrop { animation: fade 0.12s ease-out; }
+/* Dialog konfirmasi (ConfirmDialog) */
+@keyframes dlg-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.dlg { animation: dlg-in 0.14s ease-out; }
+.dlg::backdrop { animation: fade 0.14s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .dlg, .dlg::backdrop { animation: none; }
+}
 .palette-panel { animation: pop 0.14s ease-out; }
 @media (prefers-reduced-motion: reduce) {
   .palette-backdrop, .palette-panel { animation: none; }

@@ -9,6 +9,7 @@ import { fieldClass } from '../../components/Modal'
 import { Button, Card, ErrorBox, Pill, SectionLabel, Spinner } from '../../components/ui'
 import { IconArrow, IconPen, IconPlus, IconTrash } from '../../components/icons'
 import { VisibilityIcon, visibilityMeta } from '../../lib/visibility'
+import { useDialog } from '../../components/ConfirmDialog'
 import { statusLabel, statusTone, timeAgo } from '../../lib/format'
 
 /**
@@ -22,6 +23,7 @@ export default function AdminServices() {
   const update = useUpdateService()
   const reorder = useReorderServices()
   const del = useDeleteService()
+  const dialog = useDialog()
   const [name, setName] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
@@ -49,8 +51,8 @@ export default function AdminServices() {
     selected: s.id === selectedId,
     onSelect: () => setSelectedId(s.id === selectedId ? null : s.id),
     onRename: (n: string) => update.mutate({ id: s.id, name: n }),
-    onDelete: () => {
-      if (confirm(`Hapus layanan “${s.name}”?`)) {
+    onDelete: async () => {
+      if (await dialog.confirm({ title: 'Hapus layanan?', message: <>Layanan <b className="font-medium text-ink">“{s.name}”</b> akan dihapus.</> })) {
         del.mutate(s.id, { onSuccess: () => s.id === selectedId && setSelectedId(null) })
       }
     },

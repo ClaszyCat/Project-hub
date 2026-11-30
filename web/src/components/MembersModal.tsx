@@ -3,6 +3,7 @@ import { useRemoveMember, useUpsertMember, useUsers } from '../api/hooks'
 import type { ProjectDetail, ProjectRole } from '../api/types'
 import Modal, { fieldClass } from './Modal'
 import { Avatar, Button, ErrorBox } from './ui'
+import { useDialog } from './ConfirmDialog'
 
 export default function MembersModal({
   open, onClose, project,
@@ -14,6 +15,7 @@ export default function MembersModal({
   const { data: users } = useUsers(open)
   const upsert = useUpsertMember(project.id)
   const remove = useRemoveMember(project.id)
+  const dialog = useDialog()
   const [newUser, setNewUser] = useState('')
   const [newRole, setNewRole] = useState<ProjectRole>('staf')
 
@@ -52,8 +54,12 @@ export default function MembersModal({
                 size="sm"
                 disabled={busy || lastPM}
                 title={lastPM ? 'Proyek harus punya minimal satu PM' : undefined}
-                onClick={() => {
-                  if (confirm(`Keluarkan ${m.name} dari proyek?`)) remove.mutate(m.id)
+                onClick={async () => {
+                  if (await dialog.confirm({
+                    title: `Keluarkan ${m.name}?`,
+                    message: 'Akses ke proyek ini dicabut. Riwayat MoM dan keputusan yang melibatkan anggota ini tetap tersimpan.',
+                    confirmLabel: 'Keluarkan',
+                  })) remove.mutate(m.id)
                 }}
               >
                 Keluarkan

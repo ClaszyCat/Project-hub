@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
 
 type Tone = 'ok' | 'info' | 'warn' | 'bad' | 'soft'
 
@@ -32,9 +32,9 @@ export function buttonClass(variant: 'default' | 'dark' = 'default', size: 'md' 
   return `${base} ${s} ${v}`
 }
 
-export function Button({ variant, size, className = '', ...rest }: BtnProps) {
-  return <button className={`${buttonClass(variant, size)} ${className}`} {...rest} />
-}
+export const Button = forwardRef<HTMLButtonElement, BtnProps>(function Button({ variant, size, className = '', ...rest }, ref) {
+  return <button ref={ref} className={`${buttonClass(variant, size)} ${className}`} {...rest} />
+})
 
 export function Card({ className = '', children }: { className?: string; children: ReactNode }) {
   return <div className={`rounded-3xl border border-line bg-panel ${className}`}>{children}</div>

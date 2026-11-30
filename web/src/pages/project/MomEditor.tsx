@@ -12,6 +12,7 @@ import RichEditor, { EMPTY_DOC, RichView } from '../../components/RichEditor'
 import MemberMultiSelect from '../../components/MemberMultiSelect'
 import PhotoAttachments from '../../components/PhotoAttachments'
 import ShareMomModal from '../../components/ShareMomModal'
+import { useDialog } from '../../components/ConfirmDialog'
 import { buildShareText, bulletsToDoc, docToText } from '../../lib/momShare'
 
 export type MomVariant = 'page' | 'peek'
@@ -114,6 +115,7 @@ function MomForm({
   const navigate = useNavigate()
   const save = useSaveMom(String(project.id), mom ? String(mom.id) : undefined)
   const draft = useDraftMom(String(project.id))
+  const dialog = useDialog()
   const { data: files } = useAttachments(mom?.id)
   const [saved, setSaved] = useState(false)
   const [sharing, setSharing] = useState(false)
@@ -180,8 +182,13 @@ function MomForm({
   const hasContent = !!title.trim() || sow.some((r) => r.task.trim())
   const transcriptOk = transcript.trim().length >= 40
 
-  const makeDraft = () => {
-    if (hasContent && !confirm('Judul, peserta, dan Scope of Work di form akan diganti hasil AI. Lanjutkan?')) return
+  const makeDraft = async () => {
+    if (hasContent && !(await dialog.confirm({
+      title: 'Susun ulang template?',
+      message: 'Judul, peserta, dan Scope of Work di form akan diganti hasil AI. Catatan dan file tidak berubah.',
+      confirmLabel: 'Susun ulang',
+      tone: 'warn',
+    }))) return
     setDraftInfo(null)
     draft.mutate(transcript, {
       onSuccess: (d: MomDraft) => {

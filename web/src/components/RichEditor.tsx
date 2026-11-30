@@ -8,6 +8,7 @@ import TaskList from '@tiptap/extension-task-list'
 import TaskItem from '@tiptap/extension-task-item'
 import Placeholder from '@tiptap/extension-placeholder'
 import type { RichDoc } from '../api/types'
+import { useDialog } from './ConfirmDialog'
 
 /**
  * Editor Note MoM (Tiptap). Struktur yang diizinkan sama dengan daftar putih di server
@@ -123,6 +124,7 @@ const Sep = () => <span className="mx-0.5 h-5 w-px bg-line" aria-hidden />
 
 function Toolbar({ editor }: { editor: Editor }) {
   const [, force] = useState(0)
+  const dialog = useDialog()
   // Toolbar ikut update saat seleksi/format berubah.
   useEffect(() => {
     const f = () => force((n) => n + 1)
@@ -131,16 +133,23 @@ function Toolbar({ editor }: { editor: Editor }) {
     return () => { editor.off('selectionUpdate', f); editor.off('transaction', f) }
   }, [editor])
 
-  const addLink = () => {
+  const addLink = async () => {
     const prev = editor.getAttributes('link').href as string | undefined
-    const url = window.prompt('URL link (https://…)', prev ?? 'https://')
+    const url = await dialog.prompt({
+      title: prev ? 'Ubah link' : 'Tambah link',
+      message: 'Kosongkan untuk menghapus link dari teks yang dipilih.',
+      label: 'URL',
+      type: 'url',
+      defaultValue: prev ?? 'https://',
+      placeholder: 'https://…',
+      validate: (v) => {
+        const t = v.trim()
+        return t === '' || t === 'https://' || /^https?:\/\//i.test(t) ? null : 'Link harus diawali http:// atau https://'
+      },
+    })
     if (url === null) return
-    if (url.trim() === '' || url === 'https://') {
+    if (url.trim() === '' || url.trim() === 'https://') {
       editor.chain().focus().extendMarkRange('link').unsetLink().run()
-      return
-    }
-    if (!/^https?:\/\//i.test(url.trim())) {
-      window.alert('Link harus diawali http:// atau https://')
       return
     }
     editor.chain().focus().extendMarkRange('link').setLink({ href: url.trim() }).run()

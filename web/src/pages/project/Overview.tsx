@@ -10,6 +10,7 @@ import {
   IconNotion, IconPlus, IconSpark, IconVideo,
 } from '../../components/icons'
 import { VisibilityIcon } from '../../lib/visibility'
+import { useDialog } from '../../components/ConfirmDialog'
 import { longDate } from '../../lib/format'
 
 function LinkIcon({ kind }: { kind: DocLink['kind'] }) {
@@ -23,6 +24,7 @@ export default function Overview() {
   const { id } = useParams()
   const { data: p } = useProject(id) // sudah di-cache oleh ProjectLayout
   const del = useDeleteLink(id ?? '')
+  const dialog = useDialog()
   if (!p) return null
 
   return (
@@ -99,7 +101,9 @@ export default function Overview() {
                     aria-label={`Hapus ${l.label}`}
                     title="Hapus link"
                     className="text-lg text-ink3 opacity-0 hover:text-bad focus:opacity-100 group-hover:opacity-100"
-                    onClick={() => confirm(`Hapus link “${l.label}”?`) && del.mutate(l.id)}
+                    onClick={async () => {
+                      if (await dialog.confirm({ title: 'Hapus link?', message: <>Link <b className="font-medium text-ink">“{l.label}”</b> akan dihapus dari proyek ini.</> })) del.mutate(l.id)
+                    }}
                   >
                     ×
                   </button>

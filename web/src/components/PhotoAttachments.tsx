@@ -5,6 +5,7 @@ import { formatBytes, prepareImage } from '../lib/image'
 import { timeAgo } from '../lib/format'
 import { IconCamera, IconExt, IconTrash, IconX } from './icons'
 import { Button, Spinner } from './ui'
+import { useDialog } from './ConfirmDialog'
 
 const MAX_PHOTOS = 20
 const MAX_PDF_BYTES = 10 * 1024 * 1024
@@ -28,6 +29,7 @@ export default function PhotoAttachments({
   const pdfs = files?.filter(isPdf) ?? []
   const upload = useUploadAttachment(momId ?? '')
   const del = useDeleteAttachment(momId ?? '')
+  const dialog = useDialog()
   const inputRef = useRef<HTMLInputElement>(null)
   const dropRef = useRef<HTMLDivElement>(null)
   const [pending, setPending] = useState(0)
@@ -118,7 +120,9 @@ export default function PhotoAttachments({
                 </a>
                 <span className="hidden shrink-0 text-[12px] text-ink3 sm:inline">{formatBytes(f.sizeBytes)} · {f.uploadedBy}</span>
                 {f.canDelete && !readOnly && (
-                  <button type="button" onClick={() => confirm(`Hapus "${f.filename}"?`) && del.mutate(f.id)}
+                  <button type="button" onClick={async () => {
+                    if (await dialog.confirm({ title: 'Hapus PDF?', message: <><b className="font-medium text-ink">{f.filename}</b> akan dihapus permanen dari MoM ini.</> })) del.mutate(f.id)
+                  }}
                     aria-label={`Hapus ${f.filename}`} title="Hapus file"
                     className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-ink3 hover:bg-panel hover:text-bad">
                     <IconTrash size={14} />
@@ -138,7 +142,9 @@ export default function PhotoAttachments({
                   className="h-full w-full object-cover" />
               </button>
               {p.canDelete && !readOnly && (
-                <button type="button" onClick={() => confirm(`Hapus foto "${p.filename}"?`) && del.mutate(p.id)}
+                <button type="button" onClick={async () => {
+                  if (await dialog.confirm({ title: 'Hapus foto?', message: <><b className="font-medium text-ink">{p.filename}</b> akan dihapus permanen dari MoM ini.</> })) del.mutate(p.id)
+                }}
                   aria-label={`Hapus ${p.filename}`} title="Hapus foto"
                   className="absolute right-1.5 top-1.5 grid h-8 w-8 place-items-center rounded-full bg-black/55 text-white opacity-100 transition-opacity hover:bg-black/75 sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100">
                   <IconTrash size={14} />

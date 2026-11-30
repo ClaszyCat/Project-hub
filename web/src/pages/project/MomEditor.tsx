@@ -4,7 +4,7 @@ import { useAttachments, useDraftMom, useMom, useProject, useSaveMom } from '../
 import type { MomDetail, MomDraft, MomInput, ProjectDetail, RichDoc, SowRow } from '../../api/types'
 import { fieldClass } from '../../components/Modal'
 import { Button, Card, ErrorBox, Pill, SectionLabel, Spinner } from '../../components/ui'
-import { IconExt, IconPlus, IconSend, IconSpark, IconVideo, IconX } from '../../components/icons'
+import { IconExt, IconPlus, IconSend, IconSpark, IconVideo, IconX, LinkIcon } from '../../components/icons'
 import AIPanel from '../../components/AIPanel'
 import { longDate, momStatusLabel, momStatusTone, timeAgo, todayYMD } from '../../lib/format'
 import Placeholder from '../Placeholder'
@@ -505,7 +505,8 @@ function MomView({
         <SectionLabel>4. File tambahan</SectionLabel>
         <div className="mb-3">
           {mom.links.map((l) => (
-            <a key={l.id} href={l.url} target="_blank" rel="noreferrer" className="flex items-center gap-2 py-1.5 text-sm font-medium">
+            <a key={l.id} href={l.url} target="_blank" rel="noreferrer" className="flex items-center gap-2 py-1.5 text-sm font-medium hover:underline">
+              <span className="text-ink2"><LinkIcon kind={l.kind} size={16} /></span>
               {l.label}<span className="text-ink3"><IconExt size={14} /></span>
             </a>
           ))}

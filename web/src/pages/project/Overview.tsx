@@ -1,24 +1,16 @@
 import { Link, useParams } from 'react-router-dom'
 import { useActions, useAddLink, useDeleteLink, useProject, useToggleAction } from '../../api/hooks'
-import type { DocLink } from '../../api/types'
 import { useState, type FormEvent } from 'react'
 import DecisionCard from '../../components/DecisionCard'
 import { fieldClass } from '../../components/Modal'
 import { Avatar, Button, Card, Pill, SectionLabel, buttonClass } from '../../components/ui'
 import {
-  IconArrow, IconExt, IconFigma, IconLink,
-  IconNotion, IconPlus, IconSpark, IconVideo,
+  IconArrow, IconExt, IconPlus, IconSpark, LinkIcon,
 } from '../../components/icons'
 import { VisibilityIcon } from '../../lib/visibility'
 import { useDialog } from '../../components/ConfirmDialog'
 import { longDate } from '../../lib/format'
 
-function LinkIcon({ kind }: { kind: DocLink['kind'] }) {
-  if (kind === 'figma') return <IconFigma />
-  if (kind === 'notion') return <IconNotion />
-  if (kind === 'fathom') return <IconVideo />
-  return <IconLink />
-}
 
 export default function Overview() {
   const { id } = useParams()

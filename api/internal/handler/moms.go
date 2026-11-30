@@ -593,7 +593,7 @@ func linkKind(url string) string {
 	switch {
 	case strings.Contains(u, "figma.com"):
 		return "figma"
-	case strings.Contains(u, "notion.so"), strings.Contains(u, "notion.site"):
+	case strings.Contains(u, "notion.so"), strings.Contains(u, "notion.site"), strings.Contains(u, "notion.com"):
 		return "notion"
 	case strings.Contains(u, "drive.google.com"), strings.Contains(u, "docs.google.com"):
 		return "drive"

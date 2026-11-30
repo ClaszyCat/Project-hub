@@ -121,3 +121,23 @@ func TestCleanDraftDropsBadDates(t *testing.T) {
 		t.Fatalf("cleanDraft = %+v", d)
 	}
 }
+
+func TestMockDraftSummaryVariants(t *testing.T) {
+	cases := map[string]string{
+		"markdown + item tindakan": "Rapat - 25 November\n\n## Item Tindakan:\n- **Lintang**: Ekspor semua desain ke PDF\n- [ ] Rakha: Revisi homepage\n",
+		"nama lalu sub-butir":      "Rapat\n\nLangkah Berikutnya\n\n- Lintang:\n    - Ekspor semua desain ke PDF\n- Rakha:\n    - Revisi homepage\n",
+		"bernomor + tanda pisah":   "Rapat\n\nNext Steps\n1. Lintang – Ekspor semua desain ke PDF\n2. Rakha – Revisi homepage\n",
+	}
+	for name, in := range cases {
+		d := mockDraft(DraftInput{Transcript: in})
+		if len(d.ScopeOfWork) != 2 || d.ScopeOfWork[0].Assignee != "Lintang" || d.ScopeOfWork[0].Task != "Ekspor semua desain ke PDF" ||
+			d.ScopeOfWork[1].Assignee != "Rakha" {
+			t.Errorf("%s: ScopeOfWork = %+v", name, d.ScopeOfWork)
+		}
+	}
+	// Poin utama dengan titik dua bukan tugas
+	d := mockDraft(DraftInput{Transcript: "Rapat\n\nPoin Utama\n- Permintaan Klien: semua desain diekspor ke PDF\n"})
+	if len(d.ScopeOfWork) != 0 || len(d.Notes) != 1 {
+		t.Errorf("poin utama: %+v", d)
+	}
+}

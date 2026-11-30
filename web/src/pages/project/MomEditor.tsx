@@ -201,8 +201,12 @@ function MomForm({
           setNoteKey((k) => k + 1)
         }
         const unmatched = d.scopeOfWork.filter((r) => !r.assigneeId).length
+        const mock = d.model === 'mock'
         setDraftInfo(
-          `Template terisi${d.model === 'mock' ? ' (mode mock, bukan LLM)' : ''}. Periksa dan koreksi sebelum disimpan.` +
+          (mock && d.scopeOfWork.length === 0
+            ? 'Scope of Work tidak terisi: AI masih mode uji (mock) yang hanya bisa membaca bagian "Langkah Selanjutnya" dari ringkasan Fathom. Admin perlu menyambungkan LLM di Dashboard Admin → Koneksi AI supaya transkrip bisa dibaca. '
+            : '') +
+          `Template terisi${mock ? ' (mode uji, bukan LLM)' : ''}. Periksa dan koreksi sebelum disimpan.` +
           (unmatched ? ` ${unmatched} PIC bukan anggota proyek, ditandai "tamu".` : '') +
           (d.notes.length && !noteEmpty ? ' Catatan AI tidak dimasukkan karena Catatan sudah berisi.' : ''),
         )

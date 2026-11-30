@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // DraftPromptVersion: versi prompt pembuat template MoM (terpisah dari analisis keputusan).
@@ -123,37 +124,78 @@ func cleanDraft(d Draft) Draft {
 }
 
 var (
-	nextStepsRe = regexp.MustCompile(`(?i)^(langkah selanjutnya|next steps|action items?|tindak lanjut)\s*:?\s*$`)
-	taskLineRe  = regexp.MustCompile(`^\s*[-•*]\s*([^:]{2,40}):\s*(.+)$`)
-	bulletRe    = regexp.MustCompile(`^\s*[-•*]\s*(.+)$`)
-	pointsRe    = regexp.MustCompile(`(?i)^(poin utama|key takeaways|ringkasan)\s*:?\s*$`)
+	// Judul bagian tugas di ringkasan Fathom (ID/EN), mis. "Langkah Selanjutnya", "Item Tindakan", "Action Items".
+	nextStepsRe = regexp.MustCompile(`(?i)^(langkah[- ](selanjutnya|berikutnya|lanjutan)|tindak lanjut|item tindakan|daftar tugas|pembagian tugas|tugas|to-?dos?|action items?|next steps?|follow[- ]ups?|scope of work)$`)
+	pointsRe    = regexp.MustCompile(`(?i)^(poin utama|poin penting|key takeaways|ringkasan|highlights?|keputusan)$`)
+	bulletRe    = regexp.MustCompile(`^(\s*)(?:[-•*▪◦‣]|\d{1,2}[.)])\s+(?:\[[ xX]?\]\s*)?(.+)$`)
+	// "Nama: tugas" atau "Nama – tugas"; nama maks 4 kata dan tanpa titik
+	nameTaskRe = regexp.MustCompile(`^([\p{L}][\p{L}'’ ]{0,38}?)\s*(?::|\s[-–—]\s)\s*(.+)$`)
+	nameOnlyRe = regexp.MustCompile(`^([\p{L}][\p{L}'’ ]{0,38}?)\s*:$`)
+	decorRe    = regexp.MustCompile("^[#>\\s]+|[*_`]+")              // untuk judul bagian
+	emphRe     = regexp.MustCompile("[*_`]{1,3}([^*_`]+)[*_`]{1,3}") // **teks** -> teks, indentasi tetap
 )
 
-// mockDraft: tanpa LLM. Membaca format ringkasan Fathom ("Langkah Selanjutnya" berisi "- Nama: tugas").
+// plainLine membuang markdown (#, **, _), emoji di awal, dan titik dua di akhir judul.
+func plainLine(s string) string {
+	s = decorRe.ReplaceAllString(strings.TrimSpace(s), "")
+	s = strings.TrimLeftFunc(s, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '-' && r != '•' && r != '*'
+	})
+	return strings.TrimSpace(s)
+}
+
+func isHeading(s string, re *regexp.Regexp) bool {
+	return re.MatchString(strings.TrimSpace(strings.TrimSuffix(plainLine(s), ":")))
+}
+
+// mockDraft: tanpa LLM. Membaca ringkasan Fathom: bagian tugas ("Langkah Selanjutnya" dll.) berisi
+// "- Nama: tugas", atau "- Nama:" diikuti sub-butir tugas. Transkrip mentah tidak bisa dibaca tanpa LLM.
 func mockDraft(in DraftInput) Draft {
 	d := Draft{Title: TranscriptTitle(in.Transcript), ScopeOfWork: []DraftTask{}, Notes: []string{}}
 	section := ""
-	for _, l := range strings.Split(in.Transcript, "\n") {
-		t := strings.TrimSpace(l)
-		switch {
-		case nextStepsRe.MatchString(t):
-			section = "tasks"
-			continue
-		case pointsRe.MatchString(t):
-			section = "notes"
-			continue
-		case t != "" && !bulletRe.MatchString(t):
-			section = ""
+	owner, ownerIndent := "", -1
+	notesIndent := -1
+	for _, raw := range strings.Split(in.Transcript, "\n") {
+		line := strings.TrimRight(emphRe.ReplaceAllString(raw, "$1"), " \t")
+		t := strings.TrimSpace(line)
+		if t == "" {
 			continue
 		}
-		if section == "tasks" {
-			if m := taskLineRe.FindStringSubmatch(l); m != nil {
+		b := bulletRe.FindStringSubmatch(line)
+		if b == nil {
+			switch {
+			case isHeading(t, nextStepsRe):
+				section = "tasks"
+			case isHeading(t, pointsRe):
+				section, notesIndent = "notes", -1
+			default:
+				section = ""
+			}
+			owner, ownerIndent = "", -1
+			continue
+		}
+		indent, text := len(b[1]), strings.TrimSpace(b[2])
+		switch section {
+		case "tasks":
+			if owner != "" && indent > ownerIndent {
+				d.ScopeOfWork = append(d.ScopeOfWork, DraftTask{Assignee: owner, Task: text})
+				continue
+			}
+			owner, ownerIndent = "", -1
+			if m := nameOnlyRe.FindStringSubmatch(text); m != nil && len(strings.Fields(m[1])) <= 4 {
+				owner, ownerIndent = strings.TrimSpace(m[1]), indent
+				continue
+			}
+			if m := nameTaskRe.FindStringSubmatch(text); m != nil && len(strings.Fields(m[1])) <= 4 {
 				d.ScopeOfWork = append(d.ScopeOfWork, DraftTask{Assignee: strings.TrimSpace(m[1]), Task: strings.TrimSpace(m[2])})
 			}
-		}
-		if section == "notes" && len(d.Notes) < 5 {
-			if m := bulletRe.FindStringSubmatch(l); m != nil {
-				d.Notes = append(d.Notes, strings.TrimSpace(m[1]))
+		case "notes":
+			// Hanya butir level teratas (indent butir pertama di bagian ini); sub-butir dilewati.
+			if notesIndent < 0 {
+				notesIndent = indent
+			}
+			if indent <= notesIndent && len(d.Notes) < 5 {
+				d.Notes = append(d.Notes, text)
 			}
 		}
 	}

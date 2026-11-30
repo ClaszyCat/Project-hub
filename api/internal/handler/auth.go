@@ -39,10 +39,12 @@ func (h *Handler) Login(c *fiber.Ctx) error {
 	var u User
 	var userID int64
 	var hash string
+	var avatarAt *time.Time
 	err := h.db.QueryRow(c.UserContext(),
-		`SELECT id, uid::text, name, email, role, password_hash FROM users WHERE lower(email) = lower($1)`,
+		`SELECT id, uid::text, name, email, role, password_hash, CASE WHEN avatar IS NULL THEN NULL ELSE updated_at END
+		 FROM users WHERE lower(email) = lower($1)`,
 		strings.TrimSpace(req.Email),
-	).Scan(&userID, &u.ID, &u.Name, &u.Email, &u.Role, &hash)
+	).Scan(&userID, &u.ID, &u.Name, &u.Email, &u.Role, &hash, &avatarAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return fiber.NewError(fiber.StatusUnauthorized, "Email atau password salah")
 	}
@@ -52,7 +54,7 @@ func (h *Handler) Login(c *fiber.Ctx) error {
 	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(req.Password)) != nil {
 		return fiber.NewError(fiber.StatusUnauthorized, "Email atau password salah")
 	}
-	u.Initials = initials(u.Name)
+	u.fill(avatarAt)
 
 	now := time.Now()
 	exp := now.Add(sessionDuration)
@@ -107,10 +109,16 @@ func (h *Handler) Me(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	u.fill(avatarAt)
+	return c.JSON(u)
+}
+
+// fill melengkapi inisial & URL foto. Dipakai login dan /auth/me supaya bentuk responsnya sama
+// (frontend menyimpan respons login sebagai data "me").
+func (u *User) fill(avatarAt *time.Time) {
 	u.Initials = initials(u.Name)
 	if avatarAt != nil {
 		url := fmt.Sprintf("/api/v1/users/%s/avatar?v=%d", u.ID, avatarAt.Unix())
 		u.AvatarURL = &url
 	}
-	return c.JSON(u)
 }

@@ -56,13 +56,6 @@ export default function Login() {
         <Button variant="dark" type="submit" className="w-full justify-center" disabled={login.isPending}>
           {login.isPending ? 'Memproses…' : 'Masuk'}
         </Button>
-
-        {import.meta.env.DEV && (
-          <p className="mt-5 text-[12.5px] leading-relaxed text-ink3">
-            Akun demo (setelah <code>make seed</code>): yovi@dipainhouse.com (PM), azka@dipainhouse.com (Staf),
-            admin@dipainhouse.com (Admin). Password: password123
-          </p>
-        )}
       </form>
     </div>
   )

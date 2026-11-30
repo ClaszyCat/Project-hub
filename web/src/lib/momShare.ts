@@ -1,0 +1,122 @@
+/** Teks MoM untuk dibagikan ke chat (Telegram/WA): Judul, Scope of Work, Fathom, file tambahan. */
+
+export interface ShareInput {
+  projectName: string
+  title: string
+  meetingDate: string // YYYY-MM-DD
+  scopeOfWork: { pic: string; task: string; dueDate: string | null }[]
+  fathomUrl: string
+  links: { label: string; url: string }[]
+  files: { filename: string; url: string }[] // url absolut
+  note: string // teks polos, opsional
+}
+
+const LETTERS = 'abcdefghijklmnopqrstuvwxyz'
+
+function greeting(now: Date) {
+  const h = now.getHours()
+  if (h < 11) return 'Selamat pagi'
+  if (h < 15) return 'Selamat siang'
+  if (h < 18) return 'Selamat sore'
+  return 'Selamat malam'
+}
+
+/** "2026-11-30" -> "Senin, 30 November 2026" */
+function fullDate(ymd: string) {
+  const [y, m, d] = ymd.split('-').map(Number)
+  if (!y || !m || !d) return ymd
+  return new Date(y, m - 1, d).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+}
+
+function shortDue(ymd: string) {
+  const [y, m, d] = ymd.split('-').map(Number)
+  return new Date(y, m - 1, d).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })
+}
+
+export function buildShareText(m: ShareInput, now = new Date()): string {
+  const out: string[] = []
+  out.push(`${greeting(now)} teams, izin share MoM dari meeting ${m.projectName} (${fullDate(m.meetingDate)}):`)
+  out.push('')
+  out.push(`1. Judul: ${m.title.trim() || '-'}`)
+  out.push('')
+  out.push('2. Scope of Work:')
+  const sow = m.scopeOfWork.filter((r) => r.task.trim())
+  if (sow.length === 0) out.push('   -')
+  sow.forEach((r, i) => {
+    const due = r.dueDate ? ` (tenggat ${shortDue(r.dueDate)})` : ''
+    out.push(`   ${LETTERS[i] ?? i + 1}. ${r.pic || 'Tanpa PIC'}: ${r.task.trim()}${due}`)
+  })
+  out.push('')
+  out.push(`3. Rekaman Fathom: ${m.fathomUrl.trim() || '-'}`)
+  out.push('')
+  const extra = [
+    ...m.links.filter((l) => l.url.trim()).map((l) => (l.label.trim() && l.label.trim() !== l.url.trim() ? `${l.label.trim()}: ${l.url.trim()}` : l.url.trim())),
+    ...m.files.map((f) => `${f.filename}: ${f.url}`),
+  ]
+  out.push('4. File tambahan:')
+  if (extra.length === 0) out.push('   -')
+  extra.forEach((e) => out.push(`   - ${e}`))
+  const note = m.note.trim()
+  if (note) {
+    out.push('')
+    out.push('Catatan:')
+    note.split('\n').map((l) => l.trim()).filter(Boolean).forEach((l) => out.push(`   ${l}`))
+  }
+  out.push('')
+  out.push('Terima kasih.')
+  return out.join('\n')
+}
+
+/**
+ * Link "share" Telegram: membuka Telegram (app/web) dengan pesan terisi, user memilih chat tujuan.
+ * Seluruh pesan dikirim lewat parameter url supaya urutan teks tidak diubah Telegram.
+ */
+export function telegramShareUrl(text: string) {
+  return `https://t.me/share/url?url=${encodeURIComponent(text)}`
+}
+
+type DocNode = { type: string; text?: string; content?: DocNode[]; attrs?: Record<string, unknown> }
+
+/** Teks polos dari dokumen Tiptap: satu blok per baris, item list diberi "- ". */
+export function docToText(doc: DocNode | null | undefined): string {
+  const lines: string[] = []
+  const inline = (n: DocNode): string =>
+    n.type === 'text' ? n.text ?? '' : n.type === 'hardBreak' ? ' ' : (n.content ?? []).map(inline).join('')
+  const walk = (n: DocNode, bullet = '') => {
+    switch (n.type) {
+      case 'bulletList':
+      case 'orderedList':
+      case 'taskList':
+        n.content?.forEach((li) => walk(li, '- '))
+        return
+      case 'listItem':
+      case 'taskItem':
+        n.content?.forEach((c, i) => walk(c, i === 0 ? bullet : '  '))
+        return
+      case 'paragraph':
+      case 'heading':
+      case 'codeBlock': {
+        const t = inline(n).trim()
+        if (t) lines.push(bullet + t)
+        return
+      }
+      default:
+        n.content?.forEach((c) => walk(c, bullet))
+    }
+  }
+  if (doc) walk(doc)
+  return lines.join('\n')
+}
+
+/** Dokumen Tiptap berisi bullet list dari poin-poin teks. */
+export function bulletsToDoc(points: string[]) {
+  return {
+    type: 'doc',
+    content: points.length
+      ? [{
+          type: 'bulletList',
+          content: points.map((p) => ({ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: p }] }] })),
+        }]
+      : [],
+  }
+}

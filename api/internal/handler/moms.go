@@ -40,17 +40,19 @@ type Participant struct {
 
 // SowRow: bentuk di API (assigneeId = UUID user).
 type SowRow struct {
-	AssigneeID *string `json:"assigneeId"`
-	Task       string  `json:"task"`
-	DueDate    *string `json:"dueDate"` // YYYY-MM-DD atau null
+	AssigneeID   *string `json:"assigneeId"`
+	AssigneeName string  `json:"assigneeName"` // PIC tamu (tanpa akun); dipakai kalau assigneeId null
+	Task         string  `json:"task"`
+	DueDate      *string `json:"dueDate"` // YYYY-MM-DD atau null
 }
 
 // sowStored: bentuk di JSONB mom_versions.scope_of_work (assigneeId = id integer user),
 // dipakai join di syncSowItems dan buildAIInput.
 type sowStored struct {
-	AssigneeID int64   `json:"assigneeId"`
-	Task       string  `json:"task"`
-	DueDate    *string `json:"dueDate"`
+	AssigneeID   int64   `json:"assigneeId,omitempty"`
+	AssigneeName string  `json:"assigneeName,omitempty"` // hanya untuk PIC tamu
+	Task         string  `json:"task"`
+	DueDate      *string `json:"dueDate"`
 }
 
 type MomVersionInfo struct {
@@ -69,6 +71,7 @@ type MomDetail struct {
 	CurrentVersion int              `json:"currentVersion"`
 	Version        int              `json:"version"` // versi yang sedang ditampilkan
 	Participants   []Participant    `json:"participants"`
+	Guests         []string         `json:"guests"` // peserta tanpa akun (nama dari transkrip)
 	ScopeOfWork    []SowRow         `json:"scopeOfWork"`
 	Note           string           `json:"note"`    // teks polos, diturunkan dari noteDoc
 	NoteDoc        json.RawMessage  `json:"noteDoc"` // dokumen kaya (Tiptap JSON)
@@ -154,9 +157,13 @@ func (h *Handler) queryMom(ctx context.Context, momID int64, version int) (*MomD
 		       COALESCE((SELECT jsonb_agg(jsonb_build_object('userId', u.uid::text, 'name', u.name) ORDER BY u.name)
 		                 FROM jsonb_array_elements(v.participants) e
 		                 JOIN users u ON u.id = (e->>'userId')::bigint), '[]'::jsonb),
+		       COALESCE((SELECT jsonb_agg(e.j->>'name' ORDER BY e.ord)
+		                 FROM jsonb_array_elements(v.participants) WITH ORDINALITY AS e(j, ord)
+		                 WHERE e.j ? 'name' AND NOT e.j ? 'userId'), '[]'::jsonb),
 		       -- JSONB menyimpan id integer user; ke API dikirim UUID-nya.
 		       COALESCE((SELECT jsonb_agg(jsonb_build_object(
-		                    'assigneeId', u.uid::text, 'task', e.j->'task', 'dueDate', e.j->'dueDate') ORDER BY e.ord)
+		                    'assigneeId', u.uid::text, 'assigneeName', COALESCE(u.name, e.j->>'assigneeName', ''),
+		                    'task', e.j->'task', 'dueDate', e.j->'dueDate') ORDER BY e.ord)
 		                 FROM jsonb_array_elements(v.scope_of_work) WITH ORDINALITY AS e(j, ord)
 		                 LEFT JOIN users u ON u.id = (e.j->>'assigneeId')::bigint), '[]'::jsonb),
 		       v.note, COALESCE(v.note_doc, '{"type":"doc","content":[]}'::jsonb), v.transcript,
@@ -169,7 +176,7 @@ func (h *Handler) queryMom(ctx context.Context, momID int64, version int) (*MomD
 		LEFT JOIN users pu ON pu.id = m.published_by
 		WHERE m.id = $1`, momID, version,
 	).Scan(&d.ID, &d.ProjectID, &d.Title, &d.MeetingDate, &d.Status, &d.FathomURL, &d.CurrentVersion,
-		&d.Version, &d.Participants, &d.ScopeOfWork, &d.Note, &d.NoteDoc, &d.Transcript,
+		&d.Version, &d.Participants, &d.Guests, &d.ScopeOfWork, &d.Note, &d.NoteDoc, &d.Transcript,
 		&d.CreatedBy, &d.PublishedBy, &d.PublishedAt, &d.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, fiber.NewError(fiber.StatusNotFound, "Versi MoM tidak ditemukan")
@@ -182,6 +189,9 @@ func (h *Handler) queryMom(ctx context.Context, momID int64, version int) (*MomD
 	}
 	if d.ScopeOfWork == nil {
 		d.ScopeOfWork = []SowRow{}
+	}
+	if d.Guests == nil {
+		d.Guests = []string{}
 	}
 
 	rows, err := h.db.Query(ctx, `SELECT uid::text, label, url, kind FROM document_links WHERE mom_id = $1 ORDER BY id`, momID)
@@ -228,6 +238,7 @@ type momInput struct {
 	MeetingDate  string   `json:"meetingDate"`
 	FathomURL    string   `json:"fathomUrl"`
 	Participants []string `json:"participants"` // UUID user
+	Guests       []string `json:"guests"`       // nama peserta tanpa akun
 	ScopeOfWork  []SowRow `json:"scopeOfWork"`
 	// NoteDoc diutamakan. Note (teks polos) hanya untuk klien lama; diubah jadi paragraf.
 	NoteDoc    json.RawMessage `json:"noteDoc"`
@@ -238,8 +249,10 @@ type momInput struct {
 	noteDocClean json.RawMessage // hasil parseDoc, diisi validate()
 }
 
+// participantRef: elemen mom_versions.participants. Anggota = {"userId": id}, tamu = {"name": "..."}.
 type participantRef struct {
-	UserID int64 `json:"userId"`
+	UserID int64  `json:"userId,omitempty"`
+	Name   string `json:"name,omitempty"`
 }
 
 func (in *momInput) validate() error {
@@ -267,6 +280,22 @@ func (in *momInput) validate() error {
 	if in.Participants == nil {
 		in.Participants = []string{}
 	}
+	guests := []string{}
+	seenGuest := map[string]bool{}
+	for _, g := range in.Guests {
+		g = strings.Join(strings.Fields(g), " ")
+		if r := []rune(g); len(r) > 80 {
+			g = string(r[:80])
+		}
+		if g != "" && !seenGuest[strings.ToLower(g)] {
+			seenGuest[strings.ToLower(g)] = true
+			guests = append(guests, g)
+		}
+	}
+	if len(guests) > 50 {
+		return bad("Terlalu banyak peserta tamu")
+	}
+	in.Guests = guests
 	if in.ScopeOfWork == nil {
 		in.ScopeOfWork = []SowRow{}
 	}
@@ -276,8 +305,17 @@ func (in *momInput) validate() error {
 		if r.Task == "" {
 			return bad("Setiap baris Scope of Work wajib punya task")
 		}
-		if r.AssigneeID == nil {
+		r.AssigneeName = strings.Join(strings.Fields(r.AssigneeName), " ")
+		if r.AssigneeID != nil && *r.AssigneeID == "" {
+			r.AssigneeID = nil
+		}
+		if r.AssigneeID == nil && r.AssigneeName == "" {
 			return bad("Setiap task di Scope of Work wajib punya PIC")
+		}
+		if r.AssigneeID != nil {
+			r.AssigneeName = ""
+		} else if n := []rune(r.AssigneeName); len(n) > 80 {
+			r.AssigneeName = string(n[:80])
 		}
 		if r.DueDate != nil && *r.DueDate == "" {
 			r.DueDate = nil
@@ -324,7 +362,9 @@ func (h *Handler) resolveUsers(ctx context.Context, in *momInput) (momUsers, err
 		add(norm(u))
 	}
 	for _, r := range in.ScopeOfWork {
-		add(norm(*r.AssigneeID))
+		if r.AssigneeID != nil {
+			add(norm(*r.AssigneeID))
+		}
 	}
 	ids, err := h.lookupIDs(ctx, entUser, uids, "Ada peserta atau PIC yang tidak dikenal")
 	if err != nil {
@@ -344,8 +384,15 @@ func (h *Handler) resolveUsers(ctx context.Context, in *momInput) (momUsers, err
 			out.participants = append(out.participants, participantRef{UserID: id})
 		}
 	}
+	for _, g := range in.Guests {
+		out.participants = append(out.participants, participantRef{Name: g})
+	}
 	for _, r := range in.ScopeOfWork {
-		out.sow = append(out.sow, sowStored{AssigneeID: byUID[norm(*r.AssigneeID)], Task: r.Task, DueDate: r.DueDate})
+		s := sowStored{AssigneeName: r.AssigneeName, Task: r.Task, DueDate: r.DueDate}
+		if r.AssigneeID != nil {
+			s.AssigneeID = byUID[norm(*r.AssigneeID)]
+		}
+		out.sow = append(out.sow, s)
 	}
 	return out, nil
 }

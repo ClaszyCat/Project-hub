@@ -99,8 +99,8 @@ func (c *Client) Analyze(ctx context.Context, in Input) (out Output, model strin
 
 var fence = regexp.MustCompile("(?s)^```(?:json)?\\s*(.*?)\\s*```$")
 
-// parse memvalidasi output LLM dan membuang isi yang tidak masuk akal.
-func parse(raw string, past []PastDecision) (Output, error) {
+// decodeJSON mengambil objek JSON dari jawaban LLM (boleh dibungkus ```json atau diberi kalimat).
+func decodeJSON(raw string, v any) error {
 	s := strings.TrimSpace(raw)
 	if m := fence.FindStringSubmatch(s); m != nil {
 		s = m[1]
@@ -109,9 +109,13 @@ func parse(raw string, past []PastDecision) (Output, error) {
 	if i, j := strings.Index(s, "{"), strings.LastIndex(s, "}"); i >= 0 && j > i {
 		s = s[i : j+1]
 	}
+	return json.NewDecoder(strings.NewReader(s)).Decode(v)
+}
+
+// parse memvalidasi output LLM dan membuang isi yang tidak masuk akal.
+func parse(raw string, past []PastDecision) (Output, error) {
 	var out Output
-	dec := json.NewDecoder(strings.NewReader(s))
-	if err := dec.Decode(&out); err != nil {
+	if err := decodeJSON(raw, &out); err != nil {
 		return out, err
 	}
 

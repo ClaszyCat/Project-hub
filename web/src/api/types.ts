@@ -119,6 +119,8 @@ export interface Participant {
 
 export interface SowRow {
   assigneeId: string | null
+  /** PIC tanpa akun (dari transkrip); dipakai kalau assigneeId null */
+  assigneeName: string
   task: string
   dueDate: string | null // YYYY-MM-DD
 }
@@ -139,6 +141,8 @@ export interface MomDetail {
   currentVersion: number
   version: number
   participants: Participant[]
+  /** Peserta tanpa akun (nama dari transkrip) */
+  guests: string[]
   scopeOfWork: SowRow[]
   /** Teks polos, diturunkan server dari noteDoc (dipakai search & AI) */
   note: string
@@ -160,6 +164,7 @@ export interface MomInput {
   meetingDate: string
   fathomUrl: string
   participants: string[]
+  guests: string[]
   scopeOfWork: SowRow[]
   noteDoc: RichDoc
   transcript: string
@@ -402,7 +407,7 @@ export interface Attachment {
   /** /api/v1/attachments/:id (butuh login); tambahkan ?download=1 untuk unduh */
   url: string
   filename: string
-  contentType: 'image/png' | 'image/jpeg'
+  contentType: 'image/png' | 'image/jpeg' | 'application/pdf'
   sizeBytes: number
   width: number | null
   height: number | null
@@ -410,4 +415,28 @@ export interface Attachment {
   uploadedBy: string
   createdAt: string
   canDelete: boolean
+}
+
+/** GET /projects/:id/search?q= — MoM satu proyek yang memuat kata kunci */
+export interface MomHit {
+  id: string
+  title: string
+  meetingDate: string
+  status: MomStatus
+  /** Potongan isi; kata cocok diapit \u0001 … \u0002 */
+  snippet: string
+}
+
+/** POST /projects/:id/mom-draft — draf template MoM dari transkrip Fathom (tidak disimpan) */
+export interface MomDraft {
+  title: string
+  /** YYYY-MM-DD, kosong kalau tidak terbaca dari transkrip */
+  meetingDate: string
+  fathomUrl: string
+  /** userId null = bukan anggota proyek */
+  participants: { userId: string | null; name: string }[]
+  /** assigneeId null = nama dari AI tidak cocok dengan anggota */
+  scopeOfWork: { assigneeId: string | null; assigneeName: string; task: string; dueDate: string | null }[]
+  notes: string[]
+  model: string
 }

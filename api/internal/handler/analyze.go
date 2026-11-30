@@ -199,11 +199,12 @@ func (h *Handler) buildAIInput(ctx context.Context, momID, projectID int64) (ai.
 	var sowJSON []byte
 	err := h.db.QueryRow(ctx, `
 		SELECT v.id, p.name, m.title, to_char(m.meeting_date, 'YYYY-MM-DD'),
-		       COALESCE((SELECT array_agg(u.name ORDER BY u.name)
+		       COALESCE((SELECT array_agg(COALESCE(u.name, e->>'name') ORDER BY u.name NULLS LAST)
 		                 FROM jsonb_array_elements(v.participants) e
-		                 JOIN users u ON u.id = (e->>'userId')::bigint), '{}'::text[]),
+		                 LEFT JOIN users u ON u.id = (e->>'userId')::bigint
+		                 WHERE u.id IS NOT NULL OR e ? 'name'), '{}'::text[]),
 		       COALESCE((SELECT jsonb_agg(jsonb_build_object(
-		                    'Assignee', COALESCE(u.name, '?'),
+		                    'Assignee', COALESCE(u.name, e->>'assigneeName', '?'),
 		                    'Task', e->>'task',
 		                    'DueDate', COALESCE(e->>'dueDate', '')))
 		                 FROM jsonb_array_elements(v.scope_of_work) e

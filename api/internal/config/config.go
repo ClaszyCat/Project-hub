@@ -11,6 +11,7 @@ type Config struct {
 	LLMBaseURL   string // endpoint OpenAI-compatible, mis. https://host/v1
 	LLMAPIKey    string
 	LLMModel     string // kosong = pakai model pertama dari GET {base}/models
+	UploadDir    string // folder file lampiran (foto/PDF MoM)
 }
 
 func Load() Config {
@@ -23,6 +24,7 @@ func Load() Config {
 		LLMBaseURL:   os.Getenv("LLM_BASE_URL"),
 		LLMAPIKey:    os.Getenv("LLM_API_KEY"),
 		LLMModel:     os.Getenv("LLM_MODEL"),
+		UploadDir:    get("UPLOAD_DIR", "uploads"),
 	}
 }
 

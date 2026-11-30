@@ -106,7 +106,7 @@ func (h *Handler) ListActions(c *fiber.Ctx) error {
 	}
 	all := c.Query("done") == "all"
 	rows, err := h.db.Query(c.UserContext(), `
-		SELECT i.uid::text, i.title, i.assignee_id, u.uid::text, COALESCE(u.name, ''), to_char(i.due_date, 'YYYY-MM-DD'),
+		SELECT i.uid::text, i.title, i.assignee_id, u.uid::text, COALESCE(u.name, i.assignee_name, ''), to_char(i.due_date, 'YYYY-MM-DD'),
 		       i.is_done, du.name, i.done_at, mo.uid::text, mo.title
 		FROM mom_items i
 		JOIN moms mo ON mo.id = i.mom_id

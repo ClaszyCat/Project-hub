@@ -8,6 +8,7 @@ import (
 	_ "image/jpeg" // registrasi decoder untuk image.DecodeConfig
 	_ "image/png"
 	"net/http"
+	"os"
 	"path"
 	"strconv"
 	"strings"
@@ -21,7 +22,8 @@ import (
 )
 
 const (
-	maxAttachmentBytes = 2 * 1024 * 1024
+	maxAttachmentBytes = 2 * 1024 * 1024  // foto (sudah dikecilkan di browser)
+	maxPDFBytes        = 10 * 1024 * 1024 // PDF
 	maxAttachmentsMom  = 20
 	maxImageSide       = 12000 // tolak "bom dekompresi"
 )
@@ -94,12 +96,12 @@ func cleanFilename(name, contentType string) string {
 	}
 	out := strings.TrimSpace(b.String())
 	if out == "" || out == "." {
-		out = "foto"
+		out = "file"
 	}
 	if r := []rune(out); len(r) > 120 {
 		out = string(r[:120])
 	}
-	ext := map[string]string{"image/png": ".png", "image/jpeg": ".jpg"}[contentType]
+	ext := fileExt[contentType]
 	if !strings.HasSuffix(strings.ToLower(out), ext) && !(ext == ".jpg" && strings.HasSuffix(strings.ToLower(out), ".jpeg")) {
 		out = strings.TrimSuffix(out, path.Ext(out)) + ext
 	}
@@ -118,15 +120,15 @@ func (h *Handler) UploadAttachment(c *fiber.Ctx) error {
 		return err
 	}
 	if !ref.access.CanContribute() {
-		return fiber.NewError(fiber.StatusForbidden, "Hanya anggota proyek yang bisa mengunggah foto")
+		return fiber.NewError(fiber.StatusForbidden, "Hanya anggota proyek yang bisa mengunggah file")
 	}
 
 	fh, err := c.FormFile("file")
 	if err != nil {
-		return fiber.NewError(fiber.StatusBadRequest, "Pilih file foto")
+		return fiber.NewError(fiber.StatusBadRequest, "Pilih file foto atau PDF")
 	}
-	if fh.Size > maxAttachmentBytes {
-		return fiber.NewError(fiber.StatusRequestEntityTooLarge, "Ukuran foto maksimal 2MB")
+	if fh.Size > maxPDFBytes {
+		return fiber.NewError(fiber.StatusRequestEntityTooLarge, "Ukuran file maksimal 10MB")
 	}
 	f, err := fh.Open()
 	if err != nil {
@@ -134,8 +136,8 @@ func (h *Handler) UploadAttachment(c *fiber.Ctx) error {
 	}
 	defer f.Close()
 	buf := new(bytes.Buffer)
-	if _, err := buf.ReadFrom(http.MaxBytesReader(nil, f, maxAttachmentBytes+1)); err != nil {
-		return fiber.NewError(fiber.StatusRequestEntityTooLarge, "Ukuran foto maksimal 2MB")
+	if _, err := buf.ReadFrom(http.MaxBytesReader(nil, f, maxPDFBytes+1)); err != nil {
+		return fiber.NewError(fiber.StatusRequestEntityTooLarge, "Ukuran file maksimal 10MB")
 	}
 	data := buf.Bytes()
 	if len(data) == 0 {
@@ -144,16 +146,27 @@ func (h *Handler) UploadAttachment(c *fiber.Ctx) error {
 
 	// Jenis dicek dari isi file, bukan nama/header.
 	ct := http.DetectContentType(data)
-	// WebP/HEIC dari HP dikonversi ke JPEG di browser sebelum diunggah.
-	if ct != "image/png" && ct != "image/jpeg" {
-		return fiber.NewError(fiber.StatusUnsupportedMediaType, "Foto harus PNG atau JPG")
-	}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil {
-		return fiber.NewError(fiber.StatusUnsupportedMediaType, "File foto rusak atau tidak bisa dibaca")
-	}
-	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > maxImageSide || cfg.Height > maxImageSide {
-		return fiber.NewError(fiber.StatusBadRequest, "Dimensi foto terlalu besar")
+	var width, height *int
+	switch ct {
+	case "application/pdf":
+		if !bytes.HasPrefix(data, []byte("%PDF-")) {
+			return fiber.NewError(fiber.StatusUnsupportedMediaType, "File PDF tidak valid")
+		}
+	case "image/png", "image/jpeg":
+		// WebP/HEIC dari HP dikonversi ke JPEG di browser sebelum diunggah.
+		if len(data) > maxAttachmentBytes {
+			return fiber.NewError(fiber.StatusRequestEntityTooLarge, "Ukuran foto maksimal 2MB")
+		}
+		cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+		if err != nil {
+			return fiber.NewError(fiber.StatusUnsupportedMediaType, "File foto rusak atau tidak bisa dibaca")
+		}
+		if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > maxImageSide || cfg.Height > maxImageSide {
+			return fiber.NewError(fiber.StatusBadRequest, "Dimensi foto terlalu besar")
+		}
+		width, height = &cfg.Width, &cfg.Height
+	default:
+		return fiber.NewError(fiber.StatusUnsupportedMediaType, "File harus foto (PNG/JPG) atau PDF")
 	}
 
 	caption := strings.TrimSpace(c.FormValue("caption"))
@@ -161,6 +174,10 @@ func (h *Handler) UploadAttachment(c *fiber.Ctx) error {
 		caption = string(r[:200])
 	}
 
+	rel, err := h.writeUpload(data, ct)
+	if err != nil {
+		return err
+	}
 	ctx := c.UserContext()
 	err = pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
 		// Kunci baris MoM supaya batas 20 foto tidak tembus oleh unggahan bersamaan.
@@ -172,16 +189,17 @@ func (h *Handler) UploadAttachment(c *fiber.Ctx) error {
 			return err
 		}
 		if n >= maxAttachmentsMom {
-			return fiber.NewError(fiber.StatusConflict, fmt.Sprintf("Maksimal %d foto per MoM", maxAttachmentsMom))
+			return fiber.NewError(fiber.StatusConflict, fmt.Sprintf("Maksimal %d file per MoM", maxAttachmentsMom))
 		}
 		_, err := tx.Exec(ctx, `
-			INSERT INTO mom_attachments (mom_id, project_id, filename, content_type, size_bytes, width, height, caption, data, uploaded_by)
+			INSERT INTO mom_attachments (mom_id, project_id, filename, content_type, size_bytes, width, height, caption, storage_path, uploaded_by)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-			momID, ref.projectID, cleanFilename(fh.Filename, ct), ct, len(data), cfg.Width, cfg.Height, caption, data,
+			momID, ref.projectID, cleanFilename(fh.Filename, ct), ct, len(data), width, height, caption, rel,
 			middleware.UserID(c))
 		return err
 	})
 	if err != nil {
+		h.removeUpload(rel) // DB gagal: jangan tinggalkan file yatim
 		return err
 	}
 	list, err := h.queryAttachments(c, momID, ref.access.CanManage())
@@ -204,7 +222,7 @@ func (h *Handler) loadAttachment(c *fiber.Ctx) (attachmentRef, momRef, error) {
 	var ref momRef
 	uid := c.Params("id")
 	if !isUUID(uid) {
-		return a, ref, fiber.NewError(fiber.StatusNotFound, "Foto tidak ditemukan")
+		return a, ref, fiber.NewError(fiber.StatusNotFound, "File tidak ditemukan")
 	}
 	err := h.db.QueryRow(c.UserContext(), `
 		SELECT id, mom_id, COALESCE(uploaded_by = $2, false), filename, content_type
@@ -230,8 +248,21 @@ func (h *Handler) GetAttachment(c *fiber.Ctx) error {
 		return err
 	}
 	var data []byte
-	if err := h.db.QueryRow(c.UserContext(), `SELECT data FROM mom_attachments WHERE id = $1`, a.id).Scan(&data); err != nil {
+	var rel *string
+	if err := h.db.QueryRow(c.UserContext(), `SELECT data, storage_path FROM mom_attachments WHERE id = $1`, a.id).Scan(&data, &rel); err != nil {
 		return err
+	}
+	if rel != nil {
+		abs, err := h.uploadPath(*rel)
+		if err != nil {
+			return err
+		}
+		if data, err = os.ReadFile(abs); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return fiber.NewError(fiber.StatusNotFound, "File tidak ditemukan di server")
+			}
+			return err
+		}
 	}
 	disp := "inline"
 	if c.Query("download") == "1" {
@@ -241,6 +272,11 @@ func (h *Handler) GetAttachment(c *fiber.Ctx) error {
 	c.Set(fiber.HeaderContentLength, strconv.Itoa(len(data)))
 	c.Set(fiber.HeaderContentDisposition, fmt.Sprintf(`%s; filename="%s"`, disp, a.filename))
 	c.Set("X-Content-Type-Options", "nosniff")
+	// Gambar dibuka langsung di tab: tidak boleh menjalankan apa pun. PDF tidak diberi sandbox
+	// karena viewer PDF Chrome menolak dokumen ber-CSP sandbox; viewer-nya sudah terisolasi.
+	if a.ct != "application/pdf" {
+		c.Set("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'")
+	}
 	// Konten tidak pernah berubah untuk uid yang sama; private karena butuh login.
 	c.Set(fiber.HeaderCacheControl, "private, max-age=31536000, immutable")
 	return c.Send(data)
@@ -253,10 +289,14 @@ func (h *Handler) DeleteAttachment(c *fiber.Ctx) error {
 		return err
 	}
 	if !ref.access.CanManage() && !(a.mine && ref.access.CanContribute()) {
-		return fiber.NewError(fiber.StatusForbidden, "Hanya PM proyek atau yang mengunggah foto ini yang bisa menghapusnya")
+		return fiber.NewError(fiber.StatusForbidden, "Hanya PM proyek atau yang mengunggah file ini yang bisa menghapusnya")
 	}
-	if _, err := h.db.Exec(c.UserContext(), `DELETE FROM mom_attachments WHERE id = $1`, a.id); err != nil {
+	var rel *string
+	if err := h.db.QueryRow(c.UserContext(), `DELETE FROM mom_attachments WHERE id = $1 RETURNING storage_path`, a.id).Scan(&rel); err != nil {
 		return err
+	}
+	if rel != nil {
+		h.removeUpload(*rel)
 	}
 	list, err := h.queryAttachments(c, a.momID, ref.access.CanManage())
 	if err != nil {

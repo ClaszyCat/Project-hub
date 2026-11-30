@@ -3,7 +3,7 @@ import { api, ApiError } from './client'
 import type {
   Attachment,
   AIRunRow, AIRunStats, ServiceProject,
-  GlobalHit, ServiceAdmin, Profile, ProfileInput, ActionItem, DocLink, HistoryDecision, ItemPatch, LLMSettings, LLMSettingsInput, Lookups, Member, MemberInput, MomAnalysis, NewItem, MomDetail, MomInput, MomSummary, ProjectDetail, ProjectInput, AdminOverview, AdminUser,
+  GlobalHit, MomDraft, MomHit, ServiceAdmin, Profile, ProfileInput, ActionItem, DocLink, HistoryDecision, ItemPatch, LLMSettings, LLMSettingsInput, Lookups, Member, MemberInput, MomAnalysis, NewItem, MomDetail, MomInput, MomSummary, ProjectDetail, ProjectInput, AdminOverview, AdminUser,
   ProjectListResponse, User,
 } from './types'
 
@@ -133,6 +133,13 @@ export function useSaveMom(projectId: string, momId?: string) {
       qc.invalidateQueries({ queryKey: ['projects'] })
       qc.invalidateQueries({ queryKey: ['actions', projectId] })
     },
+  })
+}
+
+export function useDraftMom(projectId: string) {
+  return useMutation({
+    mutationFn: (transcript: string) =>
+      api<MomDraft>(`/projects/${projectId}/mom-draft`, { method: 'POST', body: JSON.stringify({ transcript }) }),
   })
 }
 
@@ -412,7 +419,7 @@ export function useUploadAttachment(momId: string) {
       if (caption) fd.append('caption', caption)
       const res = await fetch(`/api/v1/moms/${momId}/attachments`, { method: 'POST', body: fd, credentials: 'include' })
       const body = await res.json().catch(() => ({}))
-      if (!res.ok) throw new ApiError(res.status, body?.error ?? 'Gagal mengunggah foto')
+      if (!res.ok) throw new ApiError(res.status, body?.error ?? 'Gagal mengunggah file')
       return body as { attachments: Attachment[] }
     },
     onSuccess: (d) => qc.setQueryData(['attachments', momId], d),
@@ -424,5 +431,17 @@ export function useDeleteAttachment(momId: string) {
   return useMutation({
     mutationFn: (id: string) => api<{ attachments: Attachment[] }>(`/attachments/${id}`, { method: 'DELETE' }),
     onSuccess: (d) => qc.setQueryData(['attachments', momId], d),
+  })
+}
+
+export function useProjectMomSearch(projectId: string | undefined, q: string) {
+  const term = q.trim()
+  return useQuery({
+    queryKey: ['project-search', projectId, term],
+    queryFn: () => api<{ hits: MomHit[] }>(`/projects/${projectId}/search?q=${encodeURIComponent(term)}`),
+    select: (d) => d.hits,
+    enabled: !!projectId && term.length >= 2,
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
   })
 }

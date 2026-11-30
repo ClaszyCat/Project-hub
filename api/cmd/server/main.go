@@ -37,6 +37,9 @@ func main() {
 	app.Use(logger.New())
 
 	h := handler.New(pool, cfg)
+	if err := h.MigrateAttachmentsToDisk(ctx); err != nil {
+		log.Fatalf("pindah lampiran ke disk gagal: %v", err)
+	}
 	auth := middleware.Auth(cfg.JWTSecret)
 
 	api := app.Group("/api/v1")
@@ -83,6 +86,7 @@ func main() {
 	api.Post("/moms/:id/items", auth, h.CreateMomItem)
 	api.Patch("/mom-items/:id", auth, h.PatchMomItem)
 	api.Post("/moms/:id/publish", auth, h.PublishMom)
+	api.Post("/projects/:id/mom-draft", auth, h.DraftMom)
 
 	// Admin
 	api.Get("/admin/overview", auth, h.AdminOverview)
@@ -104,6 +108,7 @@ func main() {
 
 	// Decision History, search, action item, link
 	api.Get("/projects/:id/decisions", auth, h.ListDecisions)
+	api.Get("/projects/:id/search", auth, h.SearchProjectMoms)
 	api.Get("/projects/:id/actions", auth, h.ListActions)
 	api.Patch("/mom-items/:id/done", auth, h.SetActionDone)
 	api.Post("/projects/:id/links", auth, h.CreateLink)

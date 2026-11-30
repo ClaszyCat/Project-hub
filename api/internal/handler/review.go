@@ -225,7 +225,8 @@ func syncSowItems(ctx context.Context, tx pgx.Tx, momID, uid int64) error {
 		WHERE m.id = $1 AND i.mom_id = m.id AND i.source = 'sow'
 		  AND NOT EXISTS (
 		    SELECT 1 FROM jsonb_array_elements(v.scope_of_work) e
-		    WHERE (e->>'assigneeId')::bigint = i.assignee_id AND e->>'task' = i.title)`, momID); err != nil {
+		    WHERE (e->>'assigneeId')::bigint IS NOT DISTINCT FROM i.assignee_id
+		      AND COALESCE(e->>'assigneeName', '') = COALESCE(i.assignee_name, '') AND e->>'task' = i.title)`, momID); err != nil {
 		return err
 	}
 	// 2. Perbarui tenggat & versi untuk baris yang masih ada.
@@ -235,15 +236,17 @@ func syncSowItems(ctx context.Context, tx pgx.Tx, momID, uid int64) error {
 		JOIN mom_versions v ON v.mom_id = m.id AND v.version = m.current_version
 		CROSS JOIN LATERAL jsonb_array_elements(v.scope_of_work) e
 		WHERE m.id = $1 AND i.mom_id = m.id AND i.source = 'sow'
-		  AND (e->>'assigneeId')::bigint = i.assignee_id AND e->>'task' = i.title`, momID); err != nil {
+		  AND (e->>'assigneeId')::bigint IS NOT DISTINCT FROM i.assignee_id
+		      AND COALESCE(e->>'assigneeName', '') = COALESCE(i.assignee_name, '') AND e->>'task' = i.title`, momID); err != nil {
 		return err
 	}
 	// 3. Tambah baris baru. Ditulis PM sendiri, jadi langsung verified.
 	_, err := tx.Exec(ctx, `
-		INSERT INTO mom_items (mom_id, mom_version_id, project_id, type, title, assignee_id, due_date,
+		INSERT INTO mom_items (mom_id, mom_version_id, project_id, type, title, assignee_id, assignee_name, due_date,
 		                       status, source, verified_by, verified_at)
-		SELECT DISTINCT ON ((e->>'assigneeId')::bigint, e->>'task')
-		       m.id, v.id, m.project_id, 'action', e->>'task', (e->>'assigneeId')::bigint, (e->>'dueDate')::date,
+		SELECT DISTINCT ON ((e->>'assigneeId')::bigint, COALESCE(e->>'assigneeName', ''), e->>'task')
+		       m.id, v.id, m.project_id, 'action', e->>'task', (e->>'assigneeId')::bigint,
+		       NULLIF(e->>'assigneeName', ''), (e->>'dueDate')::date,
 		       'verified', 'sow', $2, now()
 		FROM moms m
 		JOIN mom_versions v ON v.mom_id = m.id AND v.version = m.current_version
@@ -251,7 +254,8 @@ func syncSowItems(ctx context.Context, tx pgx.Tx, momID, uid int64) error {
 		WHERE m.id = $1
 		  AND NOT EXISTS (
 		    SELECT 1 FROM mom_items i WHERE i.mom_id = m.id AND i.source = 'sow'
-		      AND i.assignee_id = (e->>'assigneeId')::bigint AND i.title = e->>'task')`, momID, uid)
+		      AND (e->>'assigneeId')::bigint IS NOT DISTINCT FROM i.assignee_id
+		      AND COALESCE(e->>'assigneeName', '') = COALESCE(i.assignee_name, '') AND e->>'task' = i.title)`, momID, uid)
 	return err
 }
 

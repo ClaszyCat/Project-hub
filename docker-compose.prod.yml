@@ -22,6 +22,9 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgres://projecthub:${DB_PASSWORD}@db:5432/projecthub?sslmode=disable
+      UPLOAD_DIR: /data/uploads
+    volumes:
+      - uploads:/data/uploads   # foto & PDF MoM; ikut dibackup bersama pgdata
     ports:
       - "80:8080"
     depends_on:
@@ -30,3 +33,4 @@ services:
 
 volumes:
   pgdata:
+  uploads:

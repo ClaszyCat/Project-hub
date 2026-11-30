@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
   useChangePassword, useDeleteAvatar, useProfile, useUpdateProfile, useUploadAvatar,
 } from '../api/hooks'
@@ -64,12 +64,18 @@ const readonlyClass = `${fieldClass} cursor-default bg-soft text-ink2 focus:bord
 function ProfileForm({ p }: { p: Profile }) {
   const isAdmin = p.role === 'admin'
   const update = useUpdateProfile()
+  const upload = useUploadAvatar()
+  const remove = useDeleteAvatar()
   const [name, setName] = useState(p.name)
   const [birthDate, setBirthDate] = useState(p.birthDate ?? '')
   const [employeeId, setEmployeeId] = useState(p.employeeId ?? '')
   const [grade, setGrade] = useState(p.grade ?? '')
   const [division, setDivision] = useState(p.division ?? '')
   const [saved, setSaved] = useState(false)
+  // Foto ikut tombol Simpan: dipilih/dihapus dulu (preview), baru dikirim saat Simpan.
+  const [avatarFile, setAvatarFile] = useState<File | null>(null)
+  const [avatarRemoved, setAvatarRemoved] = useState(false)
+  const [saving, setSaving] = useState(false)
 
   const changes: ProfileInput = {}
   if (name.trim() !== p.name) changes.name = name
@@ -79,20 +85,41 @@ function ProfileForm({ p }: { p: Profile }) {
     if (grade.trim() !== (p.grade ?? '')) changes.grade = grade
     if (division !== (p.division ?? '')) changes.division = division
   }
-  const dirty = Object.keys(changes).length > 0
+  const fieldsDirty = Object.keys(changes).length > 0
+  const dirty = fieldsDirty || !!avatarFile || avatarRemoved
+  const error = upload.error ?? remove.error ?? update.error
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault()
     setSaved(false)
-    update.mutate(changes, { onSuccess: () => setSaved(true) })
+    setSaving(true)
+    try {
+      if (avatarFile) await upload.mutateAsync(avatarFile)
+      else if (avatarRemoved) await remove.mutateAsync()
+      setAvatarFile(null)
+      setAvatarRemoved(false)
+      if (fieldsDirty) await update.mutateAsync(changes)
+      setSaved(true)
+    } catch {
+      // Pesan error ditampilkan dari state mutation di bawah form.
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
     <Card className="px-5 py-6 sm:px-10 sm:py-9">
-      <AvatarSection p={p} />
-      <hr className="my-7 border-line" />
-
       <form onSubmit={submit} onChange={() => setSaved(false)}>
+        <AvatarSection
+          p={p}
+          file={avatarFile}
+          removed={avatarRemoved}
+          onPick={(f) => { setAvatarFile(f); setAvatarRemoved(false); setSaved(false) }}
+          onRemove={() => { setAvatarFile(null); setAvatarRemoved(!!p.avatarUrl); setSaved(false) }}
+          onUndo={() => { setAvatarFile(null); setAvatarRemoved(false) }}
+        />
+        <hr className="my-7 border-line" />
+
         <div className="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2">
           <label className="block">
             <Label>Nama lengkap</Label>
@@ -151,12 +178,12 @@ function ProfileForm({ p }: { p: Profile }) {
             : 'ID Pegawai, Grade, dan Divisi hanya dapat diubah oleh admin.'}
         </p>
 
-        {update.error && <div className="mt-4"><ErrorBox message={update.error.message} /></div>}
+        {error && <div className="mt-4"><ErrorBox message={error.message} /></div>}
 
         <div className="mt-7 flex items-center justify-end gap-3">
-          {saved && !dirty && <span className="text-sm text-ok">Tersimpan</span>}
-          <Button type="submit" variant="dark" disabled={!dirty || update.isPending}>
-            <IconSave size={17} />{update.isPending ? 'Menyimpan…' : 'Simpan perubahan'}
+          {saved && !dirty && <span className="text-sm text-ok" aria-live="polite">Tersimpan</span>}
+          <Button type="submit" variant="dark" disabled={!dirty || saving}>
+            <IconSave size={17} />{saving ? 'Menyimpan…' : 'Simpan perubahan'}
           </Button>
         </div>
       </form>
@@ -164,26 +191,44 @@ function ProfileForm({ p }: { p: Profile }) {
   )
 }
 
-function AvatarSection({ p }: { p: Profile }) {
+function AvatarSection({
+  p, file, removed, onPick, onRemove, onUndo,
+}: {
+  p: Profile
+  file: File | null
+  removed: boolean
+  onPick: (f: File) => void
+  onRemove: () => void
+  onUndo: () => void
+}) {
   const input = useRef<HTMLInputElement>(null)
-  const upload = useUploadAvatar()
-  const remove = useDeleteAvatar()
   const [localError, setLocalError] = useState('')
-  const err = localError || upload.error?.message || remove.error?.message
+  const [preview, setPreview] = useState<string | null>(null)
+
+  // Preview foto yang belum disimpan; URL objek dilepas saat diganti atau unmount.
+  useEffect(() => {
+    if (!file) { setPreview(null); return }
+    const url = URL.createObjectURL(file)
+    setPreview(url)
+    return () => URL.revokeObjectURL(url)
+  }, [file])
 
   const pick = (f: File | undefined) => {
     setLocalError('')
     if (!f) return
-    // Cek awal di browser supaya tidak perlu upload dulu; server tetap memeriksa ulang isi file.
+    // Cek awal di browser; server tetap memeriksa ulang isi file saat disimpan.
     if (f.type !== 'image/png' && f.type !== 'image/jpeg') return setLocalError('Foto harus PNG atau JPG')
     if (f.size > MAX_AVATAR) return setLocalError(`Ukuran foto ${Math.round(f.size / 1024)}KB, maksimal 250KB`)
-    upload.mutate(f)
+    onPick(f)
   }
+
+  const shown = preview ?? (removed ? null : p.avatarUrl)
+  const pending = !!file || removed
 
   return (
     <div className="flex flex-wrap items-center gap-6">
-      {p.avatarUrl ? (
-        <img src={p.avatarUrl} alt={`Foto ${p.name}`} className="h-[88px] w-[88px] rounded-full border border-line object-cover" />
+      {shown ? (
+        <img src={shown} alt={`Foto ${p.name}`} className="h-[88px] w-[88px] rounded-full border border-line object-cover" />
       ) : (
         <Avatar text={p.initials} size={88} />
       )}
@@ -191,10 +236,10 @@ function AvatarSection({ p }: { p: Profile }) {
       <div className="flex flex-col gap-2">
         <input ref={input} type="file" accept="image/png,image/jpeg" hidden
           onChange={(e) => { pick(e.target.files?.[0]); e.target.value = '' }} />
-        <Button size="sm" variant="dark" type="button" disabled={upload.isPending} onClick={() => input.current?.click()}>
-          <IconCamera size={16} />{upload.isPending ? 'Mengunggah…' : 'Ganti foto'}
+        <Button size="sm" variant="dark" type="button" onClick={() => input.current?.click()}>
+          <IconCamera size={16} />Ganti foto
         </Button>
-        <Button size="sm" type="button" disabled={!p.avatarUrl || remove.isPending} onClick={() => remove.mutate()}>
+        <Button size="sm" type="button" disabled={!shown} onClick={onRemove}>
           <IconTrash size={16} />Hapus
         </Button>
         <span className="text-[12px] text-ink3">PNG/JPG, maks 250KB</span>
@@ -203,7 +248,13 @@ function AvatarSection({ p }: { p: Profile }) {
       <div className="min-w-0 basis-full sm:basis-auto sm:pl-2">
         <div className="truncate text-lg font-semibold">{p.name}</div>
         <div className="truncate text-ink2">{p.email}</div>
-        {err && <div className="mt-1.5 text-[13px] text-bad">{err}</div>}
+        {pending && (
+          <div className="mt-1.5 text-[13px] text-warn" aria-live="polite">
+            {file ? 'Foto baru dipilih' : 'Foto akan dihapus'}, klik Simpan perubahan untuk menyimpan.{' '}
+            <button type="button" className="font-medium underline" onClick={onUndo}>Batalkan</button>
+          </div>
+        )}
+        {localError && <div className="mt-1.5 text-[13px] text-bad">{localError}</div>}
       </div>
     </div>
   )

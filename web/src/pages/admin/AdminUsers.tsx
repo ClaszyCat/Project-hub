@@ -75,8 +75,8 @@ export default function AdminUsers() {
           })}
         </div>
         <span className="flex-1" />
-        <Button variant="dark" disabled title="Fitur undangan dikerjakan setelah demo">
-          <IconPlus />Undang user
+        <Button variant="dark" disabled title="Fitur tambah user dikerjakan setelah demo">
+          <IconPlus />Tambah user
         </Button>
       </div>
 

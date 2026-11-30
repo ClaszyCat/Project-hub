@@ -54,6 +54,7 @@ Hot reload sudah aktif. Ubah file di `api/` maka server Go otomatis rebuild (air
 | `make down` | `docker compose down` | Matikan |
 | `make logs` | `docker compose logs -f api web` | Lihat log |
 | `make seed` | lihat di atas | Isi ulang data demo (menghapus data lama) |
+| `make seed-demo` | `Get-Content seed/demo-project.sql \| docker compose exec -T db psql -U projecthub -d projecthub -v ON_ERROR_STOP=1` | Tambah 1 proyek demo "Kartu Pintar Collect" (3 MoM dari transkrip Fathom, 8 keputusan termasuk 2 yang digantikan). Tidak menghapus data lain |
 | `make reset-db` | `docker compose down -v` lalu `up` | Hapus database total |
 | `make psql` | `docker compose exec db psql -U projecthub -d projecthub` | Masuk ke psql |
 | `make migration name=xxx` | | Buat file migrasi baru di `api/migrations` |

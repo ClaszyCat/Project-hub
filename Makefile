@@ -1,5 +1,5 @@
 # Shortcut perintah. Di Windows tanpa `make`, lihat padanan docker compose di README.
-.PHONY: up down logs ps tools seed reset-db psql migration build-prod
+.PHONY: up down logs ps tools seed seed-demo reset-db psql migration build-prod
 
 up:
 	docker compose up --build
@@ -18,6 +18,10 @@ tools:
 
 seed:
 	docker compose exec -T db psql -U projecthub -d projecthub -v ON_ERROR_STOP=1 < seed/seed.sql
+
+# Tambah 1 proyek demo (alur MoM terbaru + Decision History) tanpa menghapus data lain
+seed-demo:
+	docker compose exec -T db psql -U projecthub -d projecthub -v ON_ERROR_STOP=1 < seed/demo-project.sql
 
 reset-db:
 	docker compose down -v

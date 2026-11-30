@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { IconCheck } from './icons'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { IconCheck, IconSearch } from './icons'
 
 export interface DropdownOption<T extends string> {
   value: T
@@ -12,34 +12,60 @@ export interface DropdownOption<T extends string> {
  * Pengganti <select> bawaan browser supaya tampilan sama di light/dark mode.
  * Pola listbox ARIA: Enter/Spasi/↓ buka, ↑↓ Home End pindah, Enter pilih, Esc/Tab tutup.
  * variant "pill" untuk filter di toolbar, "field" untuk isian form.
+ * size "sm" untuk kontrol kecil di dalam baris (mis. role anggota).
+ * searchable: kolom cari di atas daftar (untuk daftar panjang seperti karyawan).
+ * Daftar otomatis membuka ke atas kalau ruang di bawah tidak cukup (mis. di dasar modal).
  */
 export default function Dropdown<T extends string>({
-  value, options, onChange, label, leading, variant = 'field', className = '',
+  value, options, onChange, label, leading, variant = 'field', size = 'md', className = '',
+  placeholder, disabled, title, searchable, emptyText = 'Tidak ada pilihan', menuWidth,
 }: {
-  value: T
+  value: T | ''
   options: DropdownOption<T>[]
   onChange: (v: T) => void
   label: string
   leading?: ReactNode
   variant?: 'pill' | 'field'
+  size?: 'sm' | 'md'
   className?: string
+  placeholder?: string
+  disabled?: boolean
+  title?: string
+  searchable?: boolean
+  emptyText?: string
+  menuWidth?: number
 }) {
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
+  const [q, setQ] = useState('')
+  const [up, setUp] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const btnRef = useRef<HTMLButtonElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
   const id = useId()
-  const current = options.find((o) => o.value === value) ?? options[0]
+  const current = options.find((o) => o.value === value)
+
+  const shown = useMemo(() => {
+    const t = q.trim().toLowerCase()
+    if (!t) return options
+    return options.filter((o) => `${o.label} ${o.hint ?? ''}`.toLowerCase().includes(t))
+  }, [options, q])
 
   const openList = () => {
+    if (disabled) return
+    setQ('')
     setActive(Math.max(0, options.findIndex((o) => o.value === value)))
     setOpen(true)
   }
-  const choose = (i: number) => {
-    onChange(options[i].value)
+  const close = (focusBtn = true) => {
     setOpen(false)
-    btnRef.current?.focus()
+    if (focusBtn) btnRef.current?.focus()
+  }
+  const choose = (o: DropdownOption<T> | undefined) => {
+    if (!o) return
+    onChange(o.value)
+    close()
   }
 
   // Tutup saat klik di luar
@@ -52,92 +78,144 @@ export default function Dropdown<T extends string>({
     return () => document.removeEventListener('pointerdown', onDown)
   }, [open])
 
-  useEffect(() => {
-    if (open) listRef.current?.focus()
-  }, [open])
+  // Buka ke atas kalau ruang di bawah (sampai tepi wadah yang bisa scroll, mis. modal) tidak cukup.
+  useLayoutEffect(() => {
+    if (!open || !rootRef.current) return
+    const r = rootRef.current.getBoundingClientRect()
+    let bottom = window.innerHeight
+    let top = 0
+    for (let el = rootRef.current.parentElement; el; el = el.parentElement) {
+      const o = getComputedStyle(el).overflowY
+      if (o === 'auto' || o === 'scroll' || o === 'hidden' || el.tagName === 'DIALOG') {
+        const b = el.getBoundingClientRect()
+        bottom = Math.min(bottom, b.bottom)
+        top = Math.max(top, b.top)
+        break
+      }
+    }
+    const need = Math.min(300, (listRef.current?.scrollHeight ?? 240) + (searchable ? 52 : 0)) + 8
+    setUp(bottom - r.bottom < need && r.top - top > bottom - r.bottom)
+  }, [open, searchable])
 
-  const onListKey = (e: React.KeyboardEvent) => {
-    const last = options.length - 1
+  useEffect(() => {
+    if (!open) return
+    if (searchable) searchRef.current?.focus()
+    else listRef.current?.focus()
+  }, [open, searchable])
+
+  // Opsi aktif tetap terlihat saat navigasi keyboard
+  useEffect(() => {
+    if (open) document.getElementById(`${id}-opt-${active}`)?.scrollIntoView({ block: 'nearest' })
+  }, [active, open, id])
+
+  const onKey = (e: React.KeyboardEvent) => {
+    const last = shown.length - 1
     switch (e.key) {
       case 'ArrowDown': e.preventDefault(); setActive((a) => Math.min(a + 1, last)); break
       case 'ArrowUp': e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); break
-      case 'Home': e.preventDefault(); setActive(0); break
-      case 'End': e.preventDefault(); setActive(last); break
-      case 'Enter':
-      case ' ': e.preventDefault(); choose(active); break
-      case 'Escape': e.preventDefault(); e.stopPropagation(); setOpen(false); btnRef.current?.focus(); break
-      case 'Tab': setOpen(false); break
+      case 'Home': if (!searchable) { e.preventDefault(); setActive(0) } break
+      case 'End': if (!searchable) { e.preventDefault(); setActive(last) } break
+      case 'Enter': e.preventDefault(); choose(shown[active]); break
+      case ' ': if (!searchable) { e.preventDefault(); choose(shown[active]) } break
+      // preventDefault juga mencegah <dialog> induk ikut tertutup oleh Esc
+      case 'Escape': e.preventDefault(); e.stopPropagation(); close(); break
+      case 'Tab': close(false); break
     }
   }
 
+  const sm = size === 'sm'
   const trigger = variant === 'pill'
-    ? 'rounded-full border border-line bg-panel px-4 py-2.5 text-sm text-ink2 hover:border-ink3'
-    : 'w-full rounded-2xl border border-line bg-panel px-4 py-2.5 text-sm text-ink hover:border-ink3'
+    ? `rounded-full border border-line bg-panel text-ink2 hover:border-ink3 ${sm ? 'px-3 py-1.5 text-[13px]' : 'px-4 py-2.5 text-sm'}`
+    : `w-full border border-line bg-panel text-ink hover:border-ink3 ${sm ? 'rounded-full px-3 py-1.5 text-[13px]' : 'rounded-2xl px-4 py-2.5 text-sm'}`
 
   return (
-    <div ref={rootRef} className={`relative ${variant === 'field' ? 'w-full' : ''} ${className}`}>
+    <div ref={rootRef} className={`relative ${variant === 'field' && !sm ? 'w-full' : ''} ${className}`}>
       <button
         ref={btnRef}
         type="button"
+        disabled={disabled}
+        title={title}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={`${id}-list`}
-        aria-label={`${label}: ${current.label}`}
-        onClick={() => (open ? setOpen(false) : openList())}
+        aria-label={`${label}: ${current?.label ?? placeholder ?? ''}`}
+        onClick={() => (open ? close() : openList())}
         onKeyDown={(e) => {
           if (!open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); openList() }
         }}
-        className={`flex items-center gap-2 outline-none focus-visible:border-ink2 focus-visible:ring-2 focus-visible:ring-ink3/40 ${trigger} ${open ? 'border-ink2' : ''}`}
+        className={`flex w-full items-center gap-2 outline-none transition-colors focus-visible:border-ink2 focus-visible:ring-2 focus-visible:ring-ink3/40 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-line ${trigger} ${open ? 'border-ink2' : ''}`}
       >
         {leading}
         {variant === 'pill' && <span>{label}</span>}
-        <span className={`flex min-w-0 flex-1 items-center gap-1.5 text-left font-medium text-ink ${variant === 'field' ? 'font-normal' : ''}`}>
-          {variant === 'field' && current.icon}
-          <span className="truncate">{current.label}</span>
+        <span className={`flex min-w-0 flex-1 items-center gap-2 text-left ${variant === 'pill' ? 'font-medium' : ''} ${current ? 'text-ink' : 'text-ink3'}`}>
+          {variant === 'field' && current?.icon}
+          <span className="truncate">{current?.label ?? placeholder ?? '—'}</span>
         </span>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden
+        <svg width={sm ? 12 : 14} height={sm ? 12 : 14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden
           className={`shrink-0 text-ink3 transition-transform ${open ? 'rotate-180' : ''}`}>
           <path d="m6 9 6 6 6-6" />
         </svg>
       </button>
 
       {open && (
-        <ul
-          ref={listRef}
-          id={`${id}-list`}
-          role="listbox"
-          tabIndex={-1}
-          aria-label={label}
-          aria-activedescendant={`${id}-opt-${active}`}
-          onKeyDown={onListKey}
-          className={`absolute z-30 mt-1.5 max-h-72 min-w-full overflow-auto rounded-2xl border border-line bg-panel p-1.5 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.35)] outline-none ${
-            variant === 'pill' ? 'right-0 w-max min-w-[220px]' : 'left-0'
-          }`}
+        <div
+          className={`absolute z-30 rounded-2xl border border-line bg-panel p-1.5 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.35)] ${
+            up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
+          } ${variant === 'pill' || sm ? 'right-0 w-max' : 'left-0 w-full'}`}
+          style={{ minWidth: menuWidth ?? (variant === 'pill' || sm ? 200 : undefined) }}
         >
-          {options.map((o, i) => {
-            const selected = o.value === value
-            return (
-              <li
-                key={o.value}
-                id={`${id}-opt-${i}`}
-                role="option"
-                aria-selected={selected}
-                onPointerEnter={() => setActive(i)}
-                onClick={() => choose(i)}
-                className={`flex cursor-pointer items-start gap-2.5 rounded-xl px-3 py-2 text-sm ${
-                  i === active ? 'bg-soft text-ink' : 'text-ink2'
-                }`}
-              >
-                <span className="mt-0.5 w-4 shrink-0 text-ink3">{o.icon}</span>
-                <span className="min-w-0 flex-1">
-                  <span className={`block ${selected ? 'font-medium text-ink' : ''}`}>{o.label}</span>
-                  {o.hint && <span className="block text-[12px] text-ink3">{o.hint}</span>}
-                </span>
-                <span className="mt-0.5 w-4 shrink-0 text-ink">{selected && <IconCheck size={15} />}</span>
-              </li>
-            )
-          })}
-        </ul>
+          {searchable && (
+            <div className="mb-1 flex items-center gap-2 rounded-xl border border-line px-3 py-2 text-ink3 focus-within:border-ink2">
+              <IconSearch size={15} />
+              <input
+                ref={searchRef}
+                value={q}
+                onChange={(e) => { setQ(e.target.value); setActive(0) }}
+                onKeyDown={onKey}
+                placeholder="Cari nama atau email"
+                aria-label={`Cari ${label.toLowerCase()}`}
+                aria-controls={`${id}-list`}
+                aria-activedescendant={shown.length ? `${id}-opt-${active}` : undefined}
+                className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-ink3"
+              />
+            </div>
+          )}
+          <ul
+            ref={listRef}
+            id={`${id}-list`}
+            role="listbox"
+            tabIndex={-1}
+            aria-label={label}
+            aria-activedescendant={!searchable && shown.length ? `${id}-opt-${active}` : undefined}
+            onKeyDown={searchable ? undefined : onKey}
+            className="max-h-64 overflow-auto outline-none"
+          >
+            {shown.length === 0 && <li className="px-3 py-2.5 text-sm text-ink3">{emptyText}</li>}
+            {shown.map((o, i) => {
+              const selected = o.value === value
+              return (
+                <li
+                  key={o.value}
+                  id={`${id}-opt-${i}`}
+                  role="option"
+                  aria-selected={selected}
+                  onPointerEnter={() => setActive(i)}
+                  onClick={() => choose(o)}
+                  className={`flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-sm ${
+                    i === active ? 'bg-soft text-ink' : 'text-ink2'
+                  }`}
+                >
+                  {o.icon !== undefined && <span className="flex w-auto shrink-0 items-center text-ink3">{o.icon}</span>}
+                  <span className="min-w-0 flex-1">
+                    <span className={`block truncate ${selected ? 'font-medium text-ink' : ''}`}>{o.label}</span>
+                    {o.hint && <span className="block truncate text-[12px] text-ink3">{o.hint}</span>}
+                  </span>
+                  <span className="w-4 shrink-0 text-ink">{selected && <IconCheck size={15} />}</span>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
       )}
     </div>
   )

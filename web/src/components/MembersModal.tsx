@@ -1,9 +1,15 @@
 import { useState } from 'react'
 import { useRemoveMember, useUpsertMember, useUsers } from '../api/hooks'
 import type { ProjectDetail, ProjectRole } from '../api/types'
-import Modal, { fieldClass } from './Modal'
+import Modal from './Modal'
+import Dropdown, { type DropdownOption } from './Dropdown'
 import { Avatar, Button, ErrorBox } from './ui'
 import { useDialog } from './ConfirmDialog'
+
+const ROLE_OPTIONS: DropdownOption<ProjectRole>[] = [
+  { value: 'pm', label: 'PM pengelola', hint: 'Membuat & memverifikasi MoM' },
+  { value: 'staf', label: 'Staf', hint: 'Komentar, link file, centang action item' },
+]
 
 export default function MembersModal({
   open, onClose, project,
@@ -39,17 +45,16 @@ export default function MembersModal({
             <div key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line py-3 last:border-0">
               <Avatar text={m.initials} />
               <b className="flex-1 font-medium">{m.name}</b>
-              <select
-                className="rounded-full border border-line bg-panel px-3 py-1.5 text-[13px] disabled:opacity-50"
+              <Dropdown
+                size="sm"
+                label={`Role ${m.name}`}
                 value={m.role}
+                options={ROLE_OPTIONS}
                 disabled={busy || lastPM}
                 title={lastPM ? 'Proyek harus punya minimal satu PM' : undefined}
-                onChange={(e) => upsert.mutate({ userId: m.id, role: e.target.value as ProjectRole })}
-                aria-label={`Role ${m.name}`}
-              >
-                <option value="pm">PM pengelola</option>
-                <option value="staf">Staf</option>
-              </select>
+                onChange={(role) => role !== m.role && upsert.mutate({ userId: m.id, role })}
+                menuWidth={260}
+              />
               <Button
                 size="sm"
                 disabled={busy || lastPM}
@@ -71,20 +76,29 @@ export default function MembersModal({
 
       <div className="mb-1.5 text-[13px] font-medium text-ink2">Tambah anggota</div>
       <div className="flex flex-wrap gap-2.5">
-        <select className={`${fieldClass} min-w-0 flex-1 basis-full sm:basis-0`} value={newUser} onChange={(e) => setNewUser(e.target.value)}>
-          <option value="">Pilih karyawan…</option>
-          {candidates.map((u) => (
-            <option key={u.id} value={u.id}>{u.name} · {u.email}</option>
-          ))}
-        </select>
-        <select
-          className={`${fieldClass} min-w-0 flex-1 sm:w-[150px] sm:flex-none`}
+        <Dropdown
+          className="min-w-0 flex-1 basis-full sm:basis-0"
+          label="Karyawan"
+          placeholder="Pilih karyawan…"
+          searchable
+          emptyText={candidates.length ? 'Tidak ada yang cocok' : 'Semua karyawan sudah jadi anggota'}
+          value={newUser}
+          onChange={setNewUser}
+          options={candidates.map((u) => ({
+            value: u.id,
+            label: u.name,
+            hint: u.email,
+            icon: <Avatar text={u.initials} size={28} />,
+          }))}
+        />
+        <Dropdown
+          className="min-w-0 flex-1 sm:w-[170px] sm:flex-none"
+          label="Role anggota baru"
           value={newRole}
-          onChange={(e) => setNewRole(e.target.value as ProjectRole)}
-        >
-          <option value="staf">Staf</option>
-          <option value="pm">PM pengelola</option>
-        </select>
+          onChange={setNewRole}
+          options={ROLE_OPTIONS}
+          menuWidth={260}
+        />
         <Button variant="dark" onClick={add} disabled={!newUser || busy}>Tambah</Button>
       </div>
 

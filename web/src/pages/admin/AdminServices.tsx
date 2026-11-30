@@ -183,7 +183,7 @@ function ProjectRow({ p }: { p: ServiceProject }) {
           <span className="truncate font-medium">{p.name}</span>
           {p.visibility !== 'internal' && <span className="text-ink3" title={visibilityMeta[p.visibility].label}><VisibilityIcon v={p.visibility} size={13} /></span>}
         </div>
-        <div className="truncate text-[12.5px] text-ink3">{p.client} · PM {p.pm ?? '—'}</div>
+        <div className="truncate text-[12.5px] text-ink3">{p.visibility === 'client' && p.client ? `${p.client} · ` : ''}PM {p.pm ?? '—'}</div>
       </div>
       <Pill dot tone={statusTone[p.status]}>{statusLabel[p.status]}</Pill>
     </Link>

@@ -37,7 +37,7 @@ export default function ProjectLayout() {
             <Pill dot tone={statusTone[p.status]}>{statusLabel[p.status]}</Pill>
             <VisibilityPill v={p.visibility} />
           </h1>
-          <div className="text-ink2">Klien · {p.client}</div>
+          {p.visibility === 'client' && p.client && <div className="text-ink2">Klien · {p.client}</div>}
         </div>
 
         <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:gap-2.5">

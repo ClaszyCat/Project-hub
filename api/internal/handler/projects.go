@@ -38,7 +38,7 @@ func (h *Handler) ListProjects(c *fiber.Ctx) error {
 	q := strings.TrimSpace(c.Query("q"))
 
 	rows, err := h.db.Query(ctx, `
-		SELECT p.uid::text, p.name, cl.name, p.status, p.visibility,
+		SELECT p.uid::text, p.name, COALESCE(cl.name, ''), p.status, p.visibility,
 		       COALESCE((SELECT array_agg(s.name ORDER BY s.sort_order, s.name)
 		                 FROM project_services ps JOIN services s ON s.id = ps.service_id
 		                 WHERE ps.project_id = p.id), '{}'::text[]),
@@ -50,7 +50,7 @@ func (h *Handler) ListProjects(c *fiber.Ctx) error {
 		       COALESCE(lm.updated_at, p.updated_at),
 		       (SELECT m.role FROM project_members m WHERE m.project_id = p.id AND m.user_id = $1)
 		FROM projects p
-		JOIN clients cl ON cl.id = p.client_id
+		LEFT JOIN clients cl ON cl.id = p.client_id
 		LEFT JOIN LATERAL (
 			SELECT mo.title, mo.updated_at FROM moms mo
 			WHERE mo.project_id = p.id ORDER BY mo.updated_at DESC LIMIT 1
@@ -58,7 +58,7 @@ func (h *Handler) ListProjects(c *fiber.Ctx) error {
 		WHERE `+visibleToUser+`
 		  AND ($3 = '' OR p.status = $3)
 		  AND ($4 = '' OR p.visibility = $4)
-		  AND ($5 = '' OR p.name ILIKE '%' || $5 || '%' OR cl.name ILIKE '%' || $5 || '%')
+		  AND ($5 = '' OR p.name ILIKE '%' || $5 || '%' OR COALESCE(cl.name, '') ILIKE '%' || $5 || '%')
 		ORDER BY (p.status = 'aktif') DESC, COALESCE(lm.updated_at, p.updated_at) DESC`,
 		uid, admin, status, visibility, q)
 	if err != nil {
@@ -152,12 +152,12 @@ func (h *Handler) GetProject(c *fiber.Ctx) error {
 		Links:         []DocLink{},
 	}
 	err = h.db.QueryRow(ctx, `
-		SELECT p.uid::text, p.name, cl.name, p.description, p.status, p.visibility,
+		SELECT p.uid::text, p.name, COALESCE(cl.name, ''), p.description, p.status, p.visibility,
 		       COALESCE((SELECT array_agg(s.name ORDER BY s.sort_order, s.name)
 		                 FROM project_services ps JOIN services s ON s.id = ps.service_id
 		                 WHERE ps.project_id = p.id), '{}'::text[]),
 		       (SELECT count(*) FROM mom_items i WHERE i.project_id = p.id AND i.status IN ('suggested', 'approved'))
-		FROM projects p JOIN clients cl ON cl.id = p.client_id
+		FROM projects p LEFT JOIN clients cl ON cl.id = p.client_id
 		WHERE p.id = $1`, id,
 	).Scan(&d.ID, &d.Name, &d.Client, &d.Description, &d.Status, &d.Visibility, &d.Services, &d.ReviewCount)
 	if err != nil {

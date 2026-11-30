@@ -46,10 +46,10 @@ func (h *Handler) GlobalSearch(c *fiber.Ctx) error {
 		)
 		SELECT * FROM (
 			-- Proyek: nama, klien, deskripsi
-			(SELECT 'project', v.uid::text, v.name, cl.name, v.uid::text, v.name, NULL::text, p.updated_at, false,
-			        ts_rank(to_tsvector('simple', v.name || ' ' || cl.name || ' ' || p.description), q.tsq) + 1
-			 FROM vis v JOIN projects p ON p.id = v.id JOIN clients cl ON cl.id = p.client_id, q
-			 WHERE to_tsvector('simple', v.name || ' ' || cl.name || ' ' || p.description) @@ q.tsq
+			(SELECT 'project', v.uid::text, v.name, COALESCE(cl.name, ''), v.uid::text, v.name, NULL::text, p.updated_at, false,
+			        ts_rank(to_tsvector('simple', v.name || ' ' || COALESCE(cl.name, '') || ' ' || p.description), q.tsq) + 1
+			 FROM vis v JOIN projects p ON p.id = v.id LEFT JOIN clients cl ON cl.id = p.client_id, q
+			 WHERE to_tsvector('simple', v.name || ' ' || COALESCE(cl.name, '') || ' ' || p.description) @@ q.tsq
 			 LIMIT 6)
 			UNION ALL
 			-- MoM: judul + isi versi terbaru

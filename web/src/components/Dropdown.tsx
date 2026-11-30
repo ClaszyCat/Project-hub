@@ -82,24 +82,45 @@ export default function Dropdown<T extends string>({
     return () => document.removeEventListener('pointerdown', onDown)
   }, [open])
 
-  // Buka ke atas kalau ruang di bawah (sampai tepi wadah yang bisa scroll, mis. modal) tidak cukup.
+  // Posisi menu supaya tidak terpotong oleh wadah yang memotong isi (side peek, modal) atau layar:
+  // buka ke atas kalau ruang bawah kurang, batasi lebar ke wadah, geser kiri/kanan kalau melewati tepi.
+  const menuRef = useRef<HTMLDivElement>(null)
+  const [box, setBox] = useState<{ top: number; bottom: number; left: number; right: number } | null>(null)
+  const [shift, setShift] = useState(0)
+
+  // 1) Cari wadah pemotong & arah buka
   useLayoutEffect(() => {
-    if (!open || !rootRef.current) return
+    if (!open || !rootRef.current) { setBox(null); setShift(0); return }
     const r = rootRef.current.getBoundingClientRect()
-    let bottom = window.innerHeight
-    let top = 0
+    let b = { top: 0, bottom: window.innerHeight, left: 0, right: window.innerWidth }
     for (let el = rootRef.current.parentElement; el; el = el.parentElement) {
-      const o = getComputedStyle(el).overflowY
-      if (o === 'auto' || o === 'scroll' || o === 'hidden' || el.tagName === 'DIALOG') {
-        const b = el.getBoundingClientRect()
-        bottom = Math.min(bottom, b.bottom)
-        top = Math.max(top, b.top)
+      const cs = getComputedStyle(el)
+      const clips = [cs.overflowX, cs.overflowY].some((o) => o === 'auto' || o === 'scroll' || o === 'hidden' || o === 'clip')
+      if (clips || el.tagName === 'DIALOG') {
+        const e = el.getBoundingClientRect()
+        b = { top: Math.max(b.top, e.top), bottom: Math.min(b.bottom, e.bottom), left: Math.max(b.left, e.left), right: Math.min(b.right, e.right) }
         break
       }
     }
     const need = Math.min(300, (listRef.current?.scrollHeight ?? 240) + (searchable ? 52 : 0)) + 8
-    setUp(bottom - r.bottom < need && r.top - top > bottom - r.bottom)
+    setUp(b.bottom - r.bottom < need && r.top - b.top > b.bottom - r.bottom)
+    setShift(0)
+    setBox(b)
   }, [open, searchable])
+
+  // 2) Setelah lebar maksimum diterapkan, ukur menu dan dorong masuk ke dalam wadah
+  useLayoutEffect(() => {
+    if (!open || !box || !menuRef.current) return
+    const pad = 8
+    const m = menuRef.current.getBoundingClientRect()
+    let dx = 0
+    if (m.right > box.right - pad) dx = box.right - pad - m.right
+    if (m.left + dx < box.left + pad) dx = box.left + pad - m.left
+    setShift(dx)
+  }, [open, box])
+
+  const maxW = box ? Math.max(160, box.right - box.left - 16) : undefined
+  const minW = menuWidth ?? (variant === 'pill' || size === 'sm' ? 200 : undefined)
 
   useEffect(() => {
     if (!open) return
@@ -163,10 +184,15 @@ export default function Dropdown<T extends string>({
 
       {open && (
         <div
+          ref={menuRef}
           className={`absolute z-30 rounded-2xl border border-line bg-panel p-1.5 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.35)] ${
             up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
           } ${variant === 'pill' || sm ? `${alignLeft ? 'left-0' : 'right-0'} w-max` : 'left-0 w-full'}`}
-          style={{ minWidth: menuWidth ?? (variant === 'pill' || sm ? 200 : undefined) }}
+          style={{
+            minWidth: minW !== undefined && maxW !== undefined ? Math.min(minW, maxW) : minW,
+            maxWidth: maxW,
+            transform: shift ? `translateX(${shift}px)` : undefined,
+          }}
         >
           {searchable && (
             <div className="mb-1 flex items-center gap-2 rounded-xl border border-line px-3 py-2 text-ink3 focus-within:border-ink2">

@@ -122,6 +122,11 @@ select option {
   to { opacity: 1; transform: none; }
 }
 .palette-backdrop { animation: fade 0.12s ease-out; }
+/* Logo layanan: versi light/dark ikut tema app (kelas .dark), bukan setelan OS */
+.logo-dark { display: none; }
+.dark .logo-light { display: none; }
+.dark .logo-dark { display: inline-block; }
+
 /* Dialog konfirmasi (ConfirmDialog) */
 @keyframes dlg-in {
   from { opacity: 0; transform: translateY(6px) scale(0.98); }

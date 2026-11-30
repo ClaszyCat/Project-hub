@@ -62,17 +62,7 @@ export const IconLogout = (p: P) => <Svg {...p}><path d="M15 4h4v16h-4M10 8l-4 4
 export const IconSpark = (p: P) => (
   <Svg {...p}><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z" /></Svg>
 )
-export const IconFigma = (p: P) => (
-  <Svg {...p}><path d="M9 3h3v6H9a3 3 0 0 1 0-6zM12 3h3a3 3 0 0 1 0 6h-3zM9 9h3v6H9a3 3 0 0 1 0-6zM15 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM9 15h3v3a3 3 0 1 1-3-3z" /></Svg>
-)
-/** Notion: kotak dengan huruf N */
-export const IconNotion = (p: P) => (
-  <Svg {...p}><rect x="4" y="3" width="16" height="18" rx="3" /><path d="M9 16.5V7.5l6 9v-9" /></Svg>
-)
-/** Google Drive: segitiga dari tiga sisi */
-export const IconDrive = (p: P) => (
-  <Svg {...p}><path d="M8.5 3.5h7l6 10.5-3.5 6h-12L2.5 14z" /><path d="M8.5 3.5 15 14.5H2.5M15.5 3.5 9 14.5l3 5.5M15 14.5l3 5.5" /></Svg>
-)
+
 export const IconVideo = (p: P) => (
   <Svg {...p}><rect x="3" y="6" width="13" height="12" rx="2" /><path d="m16 10 5-3v10l-5-3" /></Svg>
 )
@@ -100,11 +90,23 @@ export const IconShield = (p: P) => (
 )
 export const IconX = (p: P) => <Svg {...p}><path d="M6 6l12 12M18 6 6 18" /></Svg>
 
-/** Ikon link sesuai layanan (Figma, Notion, Google Drive, Fathom), selain itu ikon rantai. */
-export function LinkIcon({ kind, size }: { kind: string; size?: number }) {
-  if (kind === 'figma') return <IconFigma size={size} />
-  if (kind === 'notion') return <IconNotion size={size} />
-  if (kind === 'drive') return <IconDrive size={size} />
+/** Logo resmi layanan (lihat public/brand/SOURCES.md). light & dark sama kalau logonya berwarna. */
+const BRAND: Record<string, { name: string; light: string; dark: string }> = {
+  notion: { name: 'Notion', light: '/brand/notion-light.svg', dark: '/brand/notion-dark.svg' },
+  drive: { name: 'Google Drive', light: '/brand/google-drive.svg', dark: '/brand/google-drive.svg' },
+  figma: { name: 'Figma', light: '/brand/figma.svg', dark: '/brand/figma.svg' },
+}
+
+/** Ikon link: logo resmi untuk Notion, Google Drive, Figma; Fathom pakai ikon video; lainnya ikon rantai. */
+export function LinkIcon({ kind, size = 18 }: { kind: string; size?: number }) {
+  const b = BRAND[kind]
+  if (b) {
+    const img = (src: string, cls: string) => (
+      <img src={src} alt="" aria-hidden width={size} height={size} draggable={false}
+        className={`${cls} shrink-0 object-contain`} style={{ width: size, height: size }} />
+    )
+    return b.light === b.dark ? img(b.light, '') : <>{img(b.light, 'logo-light')}{img(b.dark, 'logo-dark')}</>
+  }
   if (kind === 'fathom') return <IconVideo size={size} />
   return <IconLink size={size} />
 }

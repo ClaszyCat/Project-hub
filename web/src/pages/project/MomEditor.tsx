@@ -12,6 +12,7 @@ import RichEditor, { EMPTY_DOC, RichView } from '../../components/RichEditor'
 import MemberMultiSelect from '../../components/MemberMultiSelect'
 import PhotoAttachments from '../../components/PhotoAttachments'
 import ShareMomModal from '../../components/ShareMomModal'
+import Dropdown from '../../components/Dropdown'
 import { useDialog } from '../../components/ConfirmDialog'
 import { buildShareText, bulletsToDoc, docToText } from '../../lib/momShare'
 
@@ -75,23 +76,22 @@ function MomHeader({ mom, title, right, compact }: { mom?: MomDetail; title: str
 function VersionPicker({ mom, onVersion }: { mom: MomDetail; onVersion: (v: number | undefined) => void }) {
   if (mom.versions.length < 2) return null
   return (
-    <label className="flex items-center gap-2 text-sm text-ink2">
-      Versi
-      <select
-        className="rounded-full border border-line bg-panel px-3 py-1.5 text-[13px] text-ink"
-        value={mom.version}
-        onChange={(e) => {
-          const v = Number(e.target.value)
-          onVersion(v === mom.currentVersion ? undefined : v)
-        }}
-      >
-        {mom.versions.map((v) => (
-          <option key={v.version} value={v.version}>
-            v{v.version}{v.version === mom.currentVersion ? ' (terbaru)' : ''} · {v.createdBy} · {timeAgo(v.createdAt)}
-          </option>
-        ))}
-      </select>
-    </label>
+    <Dropdown
+      variant="pill"
+      size="sm"
+      label="Versi"
+      value={String(mom.version)}
+      menuWidth={280}
+      onChange={(v) => {
+        const n = Number(v)
+        onVersion(n === mom.currentVersion ? undefined : n)
+      }}
+      options={mom.versions.map((v) => ({
+        value: String(v.version),
+        label: `v${v.version}${v.version === mom.currentVersion ? ' (terbaru)' : ''}`,
+        hint: `${v.createdBy} · ${timeAgo(v.createdAt)}`,
+      }))}
+    />
   )
 }
 

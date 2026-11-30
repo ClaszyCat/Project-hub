@@ -18,7 +18,7 @@ export interface DropdownOption<T extends string> {
  */
 export default function Dropdown<T extends string>({
   value, options, onChange, label, leading, variant = 'field', size = 'md', className = '',
-  placeholder, disabled, title, searchable, emptyText = 'Tidak ada pilihan', menuWidth,
+  placeholder, disabled, title, searchable, emptyText = 'Tidak ada pilihan', menuWidth, hideLabel, alignLeft,
 }: {
   value: T | ''
   options: DropdownOption<T>[]
@@ -34,6 +34,10 @@ export default function Dropdown<T extends string>({
   searchable?: boolean
   emptyText?: string
   menuWidth?: number
+  /** pill: sembunyikan teks label di tombol (label tetap dibacakan screen reader) */
+  hideLabel?: boolean
+  /** pill/sm: menu rata kiri tombol (default rata kanan) */
+  alignLeft?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
@@ -146,7 +150,7 @@ export default function Dropdown<T extends string>({
         className={`flex w-full items-center gap-2 outline-none transition-colors focus-visible:border-ink2 focus-visible:ring-2 focus-visible:ring-ink3/40 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-line ${trigger} ${open ? 'border-ink2' : ''}`}
       >
         {leading}
-        {variant === 'pill' && <span>{label}</span>}
+        {variant === 'pill' && !hideLabel && <span>{label}</span>}
         <span className={`flex min-w-0 flex-1 items-center gap-2 text-left ${variant === 'pill' ? 'font-medium' : ''} ${current ? 'text-ink' : 'text-ink3'}`}>
           {variant === 'field' && current?.icon}
           <span className="truncate">{current?.label ?? placeholder ?? '—'}</span>
@@ -161,7 +165,7 @@ export default function Dropdown<T extends string>({
         <div
           className={`absolute z-30 rounded-2xl border border-line bg-panel p-1.5 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.35)] ${
             up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
-          } ${variant === 'pill' || sm ? 'right-0 w-max' : 'left-0 w-full'}`}
+          } ${variant === 'pill' || sm ? `${alignLeft ? 'left-0' : 'right-0'} w-max` : 'left-0 w-full'}`}
           style={{ minWidth: menuWidth ?? (variant === 'pill' || sm ? 200 : undefined) }}
         >
           {searchable && (

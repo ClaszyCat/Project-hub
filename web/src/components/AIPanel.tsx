@@ -5,6 +5,9 @@ import { timeAgo } from '../lib/format'
 import { IconCheck, IconClock, IconExt, IconInfo, IconPen, IconPlus, IconSpark, IconVideo, IconWarn } from './icons'
 import { fieldClass } from './Modal'
 import { Button, Card, ErrorBox, Pill, Spinner } from './ui'
+import Dropdown from './Dropdown'
+
+const NONE = '__none'
 
 const warningStyle: Record<WarningType, { title: string; icon: ReactNode; cls: string }> = {
   conflict: { title: 'Mungkin bertentangan dengan keputusan lama', icon: <IconWarn size={17} />, cls: 'bg-badbg text-bad' },
@@ -266,14 +269,19 @@ function SupersedesSelect({
 }) {
   if (past.length === 0) return null
   return (
-    <label className="mb-2 block">
+    <div className="mb-2">
       <span className="mb-1 block text-[12px] text-ink2">Menggantikan keputusan lama (opsional)</span>
-      <select className={`${fieldClass} py-2 text-[13px]`} value={value ?? ''}
-        onChange={(e) => onChange(e.target.value || null)}>
-        <option value="">Tidak menggantikan</option>
-        {past.map((p) => <option key={p.id} value={p.id}>{p.title} · {p.momTitle}</option>)}
-      </select>
-    </label>
+      <Dropdown
+        label="Menggantikan keputusan lama"
+        value={value ?? NONE}
+        onChange={(v) => onChange(v === NONE ? null : v)}
+        searchable={past.length > 6}
+        options={[
+          { value: NONE, label: 'Tidak menggantikan' },
+          ...past.map((p) => ({ value: p.id, label: p.title, hint: p.momTitle })),
+        ]}
+      />
+    </div>
   )
 }
 

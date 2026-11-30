@@ -4,6 +4,9 @@ import {
 } from '../api/hooks'
 import type { Profile, ProfileInput } from '../api/types'
 import { fieldClass } from '../components/Modal'
+import Dropdown from '../components/Dropdown'
+
+const NONE = '__none'
 import { Avatar, Button, Card, ErrorBox, Spinner } from '../components/ui'
 import { IconCamera, IconLock, IconSave, IconShield, IconTrash, IconUser } from '../components/icons'
 
@@ -149,10 +152,12 @@ function ProfileForm({ p }: { p: Profile }) {
           <label className="block">
             <Label locked={!isAdmin}>Divisi</Label>
             {isAdmin ? (
-              <select className={fieldClass} value={division} onChange={(e) => setDivision(e.target.value)}>
-                <option value="">—</option>
-                {p.divisions.map((d) => <option key={d} value={d}>{d}</option>)}
-              </select>
+              <Dropdown
+                label="Divisi"
+                value={division || NONE}
+                onChange={(v) => setDivision(v === NONE ? '' : v)}
+                options={[{ value: NONE, label: '—' }, ...p.divisions.map((d) => ({ value: d, label: d }))]}
+              />
             ) : (
               <input className={readonlyClass} value={p.division ?? '—'} readOnly />
             )}

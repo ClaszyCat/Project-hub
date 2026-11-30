@@ -7,7 +7,8 @@ import {
 import type { ServiceAdmin, ServiceProject } from '../../api/types'
 import { fieldClass } from '../../components/Modal'
 import { Button, Card, ErrorBox, Pill, SectionLabel, Spinner } from '../../components/ui'
-import { IconArrow, IconLock, IconPen, IconPlus, IconTrash } from '../../components/icons'
+import { IconArrow, IconPen, IconPlus, IconTrash } from '../../components/icons'
+import { VisibilityIcon, visibilityMeta } from '../../lib/visibility'
 import { statusLabel, statusTone, timeAgo } from '../../lib/format'
 
 /**
@@ -180,7 +181,7 @@ function ProjectRow({ p }: { p: ServiceProject }) {
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
           <span className="truncate font-medium">{p.name}</span>
-          {p.visibility === 'restricted' && <span className="text-ink3" title="Restricted"><IconLock size={13} /></span>}
+          {p.visibility !== 'internal' && <span className="text-ink3" title={visibilityMeta[p.visibility].label}><VisibilityIcon v={p.visibility} size={13} /></span>}
         </div>
         <div className="truncate text-[12.5px] text-ink3">{p.client} · PM {p.pm ?? '—'}</div>
       </div>

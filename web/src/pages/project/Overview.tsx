@@ -6,9 +6,10 @@ import DecisionCard from '../../components/DecisionCard'
 import { fieldClass } from '../../components/Modal'
 import { Avatar, Button, Card, Pill, SectionLabel, buttonClass } from '../../components/ui'
 import {
-  IconArrow, IconExt, IconFigma, IconGlobe, IconLink, IconLock,
+  IconArrow, IconExt, IconFigma, IconLink,
   IconNotion, IconPlus, IconSpark, IconVideo,
 } from '../../components/icons'
+import { VisibilityIcon } from '../../lib/visibility'
 import { longDate } from '../../lib/format'
 
 function LinkIcon({ kind }: { kind: DocLink['kind'] }) {
@@ -28,10 +29,11 @@ export default function Overview() {
     <>
       {/* Masukan #1: teks hak akses konsisten dengan kartu anggota */}
       <div className="mb-[18px] flex items-start gap-3.5 rounded-[20px] bg-soft px-4 py-4 sm:px-[22px] sm:py-[18px]">
-        {p.visibility === 'internal' ? <IconGlobe /> : <IconLock />}
+        <VisibilityIcon v={p.visibility} size={18} />
         <div>
           <b className="font-semibold">
-            {p.visibility === 'internal' ? 'Terbuka untuk seluruh karyawan Dipa Inhouse' : 'Hanya untuk anggota proyek'}
+            {p.visibility === 'internal' ? 'Terbuka untuk seluruh karyawan Dipa Inhouse'
+              : p.visibility === 'client' ? 'Proyek klien · hanya untuk anggota proyek' : 'Hanya untuk anggota proyek'}
           </b>
           <p className="mt-0.5 text-[13.5px] text-ink2">
             {p.visibility === 'internal' && 'Semua karyawan dapat membaca. '}

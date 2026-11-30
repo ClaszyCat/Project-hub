@@ -4,7 +4,7 @@
 export type Role = 'admin' | 'pm' | 'staf'
 export type ProjectRole = 'pm' | 'staf'
 export type ProjectStatus = 'aktif' | 'selesai' | 'ditunda'
-export type Visibility = 'internal' | 'restricted'
+export type Visibility = 'internal' | 'restricted' | 'client'
 
 export interface User {
   id: string

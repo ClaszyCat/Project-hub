@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMe, useProjects } from '../api/hooks'
 import { Avatar, Button, Card, ErrorBox, Pill, Spinner } from '../components/ui'
-import { IconGlobe, IconLock, IconPlus, IconSearch } from '../components/icons'
+import { IconGlobe, IconPlus, IconSearch } from '../components/icons'
+import Dropdown from '../components/Dropdown'
+import { VISIBILITIES, VisibilityIcon, VisibilityPill, visibilityMeta } from '../lib/visibility'
 import { initials, statusLabel, statusTone, timeAgo } from '../lib/format'
 import ProjectFormModal from '../components/ProjectFormModal'
 
@@ -80,19 +82,17 @@ export default function ProjectList() {
             </button>
           ))}
         </div>
-        <label className="flex items-center gap-2 rounded-full border border-line bg-panel px-4 py-2.5 text-ink2">
-          <IconGlobe size={16} />
-          <span className="text-sm">Visibilitas</span>
-          <select
-            className="cursor-pointer bg-transparent text-sm font-medium text-ink outline-none"
-            value={visibility}
-            onChange={(e) => setVisibility(e.target.value)}
-          >
-            <option value="">Semua</option>
-            <option value="internal">Internal</option>
-            <option value="restricted">Restricted</option>
-          </select>
-        </label>
+        <Dropdown
+          variant="pill"
+          label="Visibilitas"
+          leading={<IconGlobe size={16} />}
+          value={visibility}
+          onChange={setVisibility}
+          options={[
+            { value: '', label: 'Semua', hint: 'Semua proyek yang dapat Anda akses' },
+            ...VISIBILITIES.map((v) => ({ value: v, label: visibilityMeta[v].label, hint: visibilityMeta[v].hint, icon: <VisibilityIcon v={v} size={15} /> })),
+          ]}
+        />
       </div>
 
       {error && <ErrorBox message={error.message} />}
@@ -114,7 +114,7 @@ export default function ProjectList() {
                 <Pill dot tone={statusTone[p.status]}>{statusLabel[p.status]}</Pill>
               </div>
               <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-ink2">
-                {p.visibility === 'restricted' && <Pill tone="warn"><IconLock size={13} />Restricted</Pill>}
+                {p.visibility !== 'internal' && <VisibilityPill v={p.visibility} size={13} />}
                 {showReview && p.reviewCount > 0 && <Pill tone="warn">{p.reviewCount} perlu review</Pill>}
                 <span className="truncate">{p.lastMomTitle ? `${p.lastMomTitle} · ` : ''}{timeAgo(p.lastActivityAt)}</span>
               </div>
@@ -160,11 +160,7 @@ export default function ProjectList() {
                   </td>
                   <td className="hidden px-5 py-[18px] text-ink2 xl:table-cell">{p.services.join(', ')}</td>
                   <td className="px-5 py-[18px]">
-                    {p.visibility === 'internal' ? (
-                      <Pill><IconGlobe size={14} />Internal</Pill>
-                    ) : (
-                      <Pill tone="warn"><IconLock size={14} />Restricted</Pill>
-                    )}
+                    <VisibilityPill v={p.visibility} />
                   </td>
                   {showReview && (
                     <td className="px-5 py-[18px]">

@@ -56,7 +56,7 @@ func (in *projectInput) normalize() error {
 	if in.Status != nil && *in.Status != "aktif" && *in.Status != "selesai" && *in.Status != "ditunda" {
 		return fiber.NewError(fiber.StatusBadRequest, "Status tidak valid")
 	}
-	if in.Visibility != nil && *in.Visibility != "internal" && *in.Visibility != "restricted" {
+	if in.Visibility != nil && *in.Visibility != "internal" && *in.Visibility != "restricted" && *in.Visibility != "client" {
 		return fiber.NewError(fiber.StatusBadRequest, "Visibilitas tidak valid")
 	}
 	return nil

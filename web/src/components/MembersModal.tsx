@@ -87,7 +87,7 @@ export default function MembersModal({
       <p className="mt-4 text-[12.5px] leading-normal text-ink2">
         <b className="font-medium text-ink">PM pengelola</b> membuat dan memverifikasi MoM.{' '}
         <b className="font-medium text-ink">Staf</b> dapat berkomentar, menambah link file, dan menandai action item.
-        {project.visibility === 'restricted' && ' Proyek ini Restricted: hanya anggota yang bisa melihatnya.'}
+        {project.visibility !== 'internal' && ` Proyek ini ${project.visibility === 'client' ? 'Client' : 'Restricted'}: hanya anggota yang bisa melihatnya.`}
       </p>
     </Modal>
   )

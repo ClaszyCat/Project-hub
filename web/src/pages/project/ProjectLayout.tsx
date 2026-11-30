@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Link, NavLink, Outlet, useParams } from 'react-router-dom'
 import { useProject } from '../../api/hooks'
 import { buttonClass, ErrorBox, Pill, Spinner } from '../../components/ui'
-import { IconGlobe, IconLock, IconPen, IconPlus, IconUsers } from '../../components/icons'
+import { IconPen, IconPlus, IconUsers } from '../../components/icons'
+import { VisibilityPill } from '../../lib/visibility'
 import { statusLabel, statusTone } from '../../lib/format'
 import MembersModal from '../../components/MembersModal'
 import ProjectFormModal from '../../components/ProjectFormModal'
@@ -34,11 +35,7 @@ export default function ProjectLayout() {
           <h1 className="page-title flex flex-wrap items-center gap-x-3.5 gap-y-2">
             {p.name}
             <Pill dot tone={statusTone[p.status]}>{statusLabel[p.status]}</Pill>
-            {p.visibility === 'internal' ? (
-              <Pill><IconGlobe size={14} />Internal</Pill>
-            ) : (
-              <Pill tone="warn"><IconLock size={14} />Restricted</Pill>
-            )}
+            <VisibilityPill v={p.visibility} />
           </h1>
           <div className="text-ink2">Klien · {p.client}</div>
         </div>

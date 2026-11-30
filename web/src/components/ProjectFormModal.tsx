@@ -4,6 +4,8 @@ import { useCreateProject, useLookups, useUpdateProject } from '../api/hooks'
 import type { ProjectDetail, ProjectStatus, Visibility } from '../api/types'
 import Modal, { Field, fieldClass } from './Modal'
 import { Button, ErrorBox } from './ui'
+import Dropdown from './Dropdown'
+import { VISIBILITIES, VisibilityIcon, visibilityMeta } from '../lib/visibility'
 
 /** Tanpa `project` = buat proyek baru; dengan `project` = edit. */
 export default function ProjectFormModal({
@@ -88,13 +90,13 @@ function ProjectForm({ project, onDone }: { project?: ProjectDetail; onDone: () 
           </select>
         </Field>
         <Field label="Visibilitas">
-          <select className={fieldClass} value={visibility} onChange={(e) => setVisibility(e.target.value as Visibility)}>
-            <option value="internal">Internal</option>
-            <option value="restricted">Restricted</option>
-          </select>
-          <span className="mt-1.5 block text-[12px] text-ink3">
-            {visibility === 'internal' ? 'Semua karyawan bisa membaca' : 'Hanya anggota proyek yang bisa melihat'}
-          </span>
+          <Dropdown
+            label="Visibilitas"
+            value={visibility}
+            onChange={setVisibility}
+            options={VISIBILITIES.map((v) => ({ value: v, label: visibilityMeta[v].label, hint: visibilityMeta[v].hint, icon: <VisibilityIcon v={v} size={15} /> }))}
+          />
+          <span className="mt-1.5 block text-[12px] text-ink3">{visibilityMeta[visibility].hint}</span>
         </Field>
       </div>
 

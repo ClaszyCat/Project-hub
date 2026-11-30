@@ -57,7 +57,7 @@ export default function AdminOverview() {
         <Stat
           label="Proyek" icon={<IconFolder size={16} />}
           value={nf.format(o.projects.total)}
-          detail={<>{o.projects.aktif} aktif · {o.projects.restricted} restricted</>}
+          detail={<>{o.projects.aktif} aktif · {o.projects.restricted} khusus anggota</>}
         />
         <Stat
           label="Menunggu verifikasi" icon={<IconCheck size={16} />}

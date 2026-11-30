@@ -70,7 +70,7 @@ func (h *Handler) AdminOverview(c *fiber.Ctx) error {
 		  (SELECT count(*) FROM users WHERE role = 'staf'),
 		  (SELECT count(*) FROM projects),
 		  (SELECT count(*) FROM projects WHERE status = 'aktif'),
-		  (SELECT count(*) FROM projects WHERE visibility = 'restricted'),
+		  (SELECT count(*) FROM projects WHERE visibility <> 'internal'), -- restricted + client
 		  (SELECT count(*) FROM moms WHERE status = 'draft'),
 		  (SELECT count(*) FROM moms WHERE status = 'review'),
 		  (SELECT count(*) FROM moms WHERE status = 'published'),

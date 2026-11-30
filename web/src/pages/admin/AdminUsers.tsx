@@ -19,7 +19,7 @@ const FILTERS: { value: '' | Role; label: string }[] = [
 // Matriks hak akses per role global (sesuai api/internal/handler/access.go dan PLAN bagian 2).
 const PERMS: { label: string; admin: boolean | string; pm: boolean | string; staf: boolean | string }[] = [
   { label: 'Baca proyek internal', admin: true, pm: true, staf: true },
-  { label: 'Baca proyek restricted', admin: 'Semua', pm: 'Jika anggota', staf: 'Jika anggota' },
+  { label: 'Baca proyek restricted/client', admin: 'Semua', pm: 'Jika anggota', staf: 'Jika anggota' },
   { label: 'Buat proyek baru', admin: true, pm: true, staf: false },
   { label: 'Buat, verifikasi, terbitkan MoM', admin: 'Semua', pm: 'Sebagai PM proyek', staf: 'Sebagai PM proyek' },
   { label: 'Komentar, link, centang action item', admin: true, pm: 'Jika anggota', staf: 'Jika anggota' },

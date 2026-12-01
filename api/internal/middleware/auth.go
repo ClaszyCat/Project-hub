@@ -76,3 +76,13 @@ func Role(c *fiber.Ctx) string {
 }
 
 func IsAdmin(c *fiber.Ctx) bool { return Role(c) == "admin" }
+
+// SeesAllProjects: Admin, PM, dan BOD bisa membaca semua proyek tanpa jadi anggota.
+// Role divisi lain (FED, UI/UX, GD, ...) hanya melihat proyek tempat dia di-assign.
+func SeesAllProjects(c *fiber.Ctx) bool {
+	switch Role(c) {
+	case "admin", "pm", "bod":
+		return true
+	}
+	return false
+}

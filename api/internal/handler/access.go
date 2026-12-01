@@ -17,10 +17,13 @@ type projectAccess struct {
 	Visibility string
 	MyRole     *string // nil kalau bukan anggota
 	IsAdmin    bool
+	SeesAll    bool // role global admin/pm/bod
 }
 
+// CanRead: hanya yang di-assign ke proyek, kecuali Admin, PM, dan BOD (lihat semua).
+// Visibilitas (internal/restricted/client) tidak lagi membuka proyek untuk semua karyawan.
 func (a projectAccess) CanRead() bool {
-	return a.IsAdmin || a.Visibility == "internal" || a.MyRole != nil
+	return a.IsAdmin || a.SeesAll || a.MyRole != nil
 }
 
 func (a projectAccess) CanManage() bool {
@@ -34,7 +37,7 @@ func (a projectAccess) CanContribute() bool {
 // loadAccess mengembalikan 404 kalau proyek tidak ada ATAU user tidak boleh
 // membacanya (supaya keberadaan proyek restricted tidak bocor).
 func (h *Handler) loadAccess(c *fiber.Ctx, projectID int64) (projectAccess, error) {
-	a := projectAccess{IsAdmin: middleware.IsAdmin(c)}
+	a := projectAccess{IsAdmin: middleware.IsAdmin(c), SeesAll: middleware.SeesAllProjects(c)}
 	err := h.db.QueryRow(c.UserContext(), `
 		SELECT p.visibility,
 		       (SELECT m.role FROM project_members m WHERE m.project_id = p.id AND m.user_id = $2)

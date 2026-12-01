@@ -52,7 +52,7 @@ export default function AdminOverview() {
         <Stat
           label="User" icon={<IconUsers size={16} />} to="user"
           value={nf.format(o.users.total)}
-          detail={<>{o.users.admin} admin · {o.users.pm} PM · {o.users.staf} staf</>}
+          detail={<>{o.users.admin} admin · {o.users.pm} PM · {o.users.staf} divisi lain</>}
         />
         <Stat
           label="Proyek" icon={<IconFolder size={16} />}

@@ -22,7 +22,11 @@ const maxAvatarBytes = 250 * 1024
 // Divisi yang bisa dipilih Admin. Ubah di sini kalau struktur kantor berubah.
 var divisions = []string{"PM", "UI/UX Design", "Frontend", "Backend", "Mobile", "QA", "Business"}
 
-var roleTitle = map[string]string{"admin": "Administrator", "pm": "Project Manager", "staf": "Staf"}
+var roleTitle = map[string]string{
+	"admin": "Administrator", "pm": "Project Manager", "fed": "Front End Developer", "bd": "Business Development",
+	"gd": "Graphic Designer", "mg": "Motion Graphic", "3d": "3D Artist", "uiux": "UI/UX Designer",
+	"hr": "Human Resources", "sosmed": "Social Media", "bod": "Board of Directors",
+}
 
 type Profile struct {
 	ID         string  `json:"id"`

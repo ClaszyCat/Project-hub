@@ -32,17 +32,17 @@ Get-Content seed/seed.sql | docker compose exec -T db psql -U projecthub -d proj
 | Postgres | `localhost:5433` (user / pass / db: `projecthub`) |
 | Adminer | http://localhost:8081 (jalankan `make tools` dulu) |
 
-**Akun demo** (password semua `password123`):
+**Akun** (password awal semua `password123`, email `nama@dipainhouse.com`):
 
-| Email | Role |
-|---|---|
-| `rina@dipainhouse.com` | PM (pengelola Nexa Finance, Studio Arunika, Lumina) |
-| `bima@dipainhouse.com` | Staf (tapi PM di Kopi Senja App) |
-| `dewi@dipainhouse.com` | Staf |
-| `admin@dipainhouse.com` | Admin (lihat semua proyek) |
-| `yovi@dipainhouse.com` | PM (pengelola Nexa Finance dan Studio Arunika) |
-| `azka@dipainhouse.com` | Staf · Dev (anggota Nexa Finance dan Studio Arunika) |
-| `jihan@dipainhouse.com` | Staf · QA (anggota Nexa Finance dan Studio Arunika) |
+| Role global | Akses proyek | Contoh akun |
+|---|---|---|
+| Admin | Semua proyek + Dashboard Admin | `admin@` |
+| PM | Semua proyek, bisa membuat proyek | `yovi@`, `rafly@`, `syavira@`, `dianing@` |
+| BOD | Semua proyek (baca) | `pujiari@`, `zaky@` |
+| FED, UI/UX, GD, MG, 3D, BD, HR, SOSMED | Hanya proyek tempat di-assign | `azka@` (FED), `rakha@` (UI/UX), `farhan@` (GD), ... |
+
+Daftar lengkap ada di Dashboard Admin, User & Role. User baru ditambahkan Admin dari halaman itu (password sementara).
+`make seed` mengisi ulang akun contoh lama dan menghapus data; untuk tim, cukup jalankan sekali di awal.
 
 Hot reload sudah aktif. Ubah file di `api/` maka server Go otomatis rebuild (air), dan ubah file di `web/` maka browser otomatis refresh (Vite).
 

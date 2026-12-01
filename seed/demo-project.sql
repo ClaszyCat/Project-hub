@@ -26,11 +26,11 @@ CREATE TEMP TABLE u ON COMMIT DROP AS
   SELECT (SELECT id FROM users WHERE email = 'yovi@dipainhouse.com')  AS yovi,
          (SELECT id FROM users WHERE email = 'azka@dipainhouse.com')  AS azka,
          (SELECT id FROM users WHERE email = 'jihan@dipainhouse.com') AS jihan,
-         (SELECT id FROM users WHERE email = 'bima@dipainhouse.com')  AS bima;
+         (SELECT id FROM users WHERE email = 'rakha@dipainhouse.com') AS bima; -- desainer UI/UX demo
 
 DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM u WHERE yovi IS NULL OR azka IS NULL OR jihan IS NULL OR bima IS NULL) THEN
-    RAISE EXCEPTION 'Akun yovi/azka/jihan/bima belum ada. Jalankan make seed dulu.';
+    RAISE EXCEPTION 'Akun yovi/azka/jihan/rakha belum ada.';
   END IF;
 END $$;
 

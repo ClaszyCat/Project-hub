@@ -78,8 +78,9 @@ func (h *Handler) UpsertMember(c *fiber.Ctx) error {
 	if err := c.BodyParser(&in); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "Format request tidak valid")
 	}
+	// Role di proyek (bukan role global): PM pengelola atau anggota ("staf").
 	if in.Role != "pm" && in.Role != "staf" {
-		return fiber.NewError(fiber.StatusBadRequest, "Role harus pm atau staf")
+		return fiber.NewError(fiber.StatusBadRequest, "Role proyek harus pm atau staf")
 	}
 
 	ctx := c.UserContext()

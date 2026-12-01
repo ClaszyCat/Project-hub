@@ -14,7 +14,7 @@ type AdminOverview struct {
 		Total int64 `json:"total"`
 		Admin int64 `json:"admin"`
 		PM    int64 `json:"pm"`
-		Staf  int64 `json:"staf"`
+		Staf  int64 `json:"staf"` // semua role divisi (selain admin & pm), aktif
 	} `json:"users"`
 	Projects struct {
 		Total      int64 `json:"total"`
@@ -71,7 +71,7 @@ func (h *Handler) AdminOverview(c *fiber.Ctx) error {
 		  (SELECT count(*) FROM users),
 		  (SELECT count(*) FROM users WHERE role = 'admin'),
 		  (SELECT count(*) FROM users WHERE role = 'pm'),
-		  (SELECT count(*) FROM users WHERE role = 'staf'),
+		  (SELECT count(*) FROM users WHERE role NOT IN ('admin', 'pm') AND disabled_at IS NULL),
 		  (SELECT count(*) FROM projects),
 		  (SELECT count(*) FROM projects WHERE status = 'aktif'),
 		  (SELECT count(*) FROM projects WHERE visibility <> 'internal'), -- restricted + client
@@ -143,7 +143,7 @@ func (h *Handler) AdminListUsers(c *fiber.Ctx) error {
 	return c.JSON(fiber.Map{"users": out})
 }
 
-// listAdminUsers: semua user (uid kosong) atau satu user. Aktif dulu, lalu Admin, PM, Staf.
+// listAdminUsers: semua user (uid kosong) atau satu user. Aktif dulu, lalu Admin, PM, lalu divisi.
 func (h *Handler) listAdminUsers(ctx context.Context, uid string) ([]AdminUser, error) {
 	rows, err := h.db.Query(ctx, `
 		SELECT u.uid::text, u.name, u.email, u.role, u.created_at, u.disabled_at, u.must_change_password,

@@ -24,8 +24,9 @@ type ProjectSummary struct {
 	MyRole         *string   `json:"myRole"`
 }
 
-// Kondisi visibilitas: $1 = user id, $2 = is admin
-const visibleToUser = `($2 OR p.visibility = 'internal' OR EXISTS (
+// Kondisi visibilitas: $1 = user id, $2 = lihat semua proyek (Admin/PM/BOD).
+// Selain itu hanya proyek tempat user di-assign sebagai anggota.
+const visibleToUser = `($2 OR EXISTS (
 	SELECT 1 FROM project_members vm WHERE vm.project_id = p.id AND vm.user_id = $1))`
 
 // GET /projects?status=&visibility=&q=
@@ -33,6 +34,7 @@ func (h *Handler) ListProjects(c *fiber.Ctx) error {
 	ctx := c.UserContext()
 	uid := middleware.UserID(c)
 	admin := middleware.IsAdmin(c)
+	seesAll := middleware.SeesAllProjects(c)
 	status := c.Query("status")
 	visibility := c.Query("visibility")
 	q := strings.TrimSpace(c.Query("q"))
@@ -60,7 +62,7 @@ func (h *Handler) ListProjects(c *fiber.Ctx) error {
 		  AND ($4 = '' OR p.visibility = $4)
 		  AND ($5 = '' OR p.name ILIKE '%' || $5 || '%' OR COALESCE(cl.name, '') ILIKE '%' || $5 || '%')
 		ORDER BY (p.status = 'aktif') DESC, COALESCE(lm.updated_at, p.updated_at) DESC`,
-		uid, admin, status, visibility, q)
+		uid, seesAll, status, visibility, q)
 	if err != nil {
 		return err
 	}
@@ -84,7 +86,7 @@ func (h *Handler) ListProjects(c *fiber.Ctx) error {
 	}
 
 	var total int64
-	if err := h.db.QueryRow(ctx, `SELECT count(*) FROM projects p WHERE `+visibleToUser, uid, admin).Scan(&total); err != nil {
+	if err := h.db.QueryRow(ctx, `SELECT count(*) FROM projects p WHERE `+visibleToUser, uid, seesAll).Scan(&total); err != nil {
 		return err
 	}
 

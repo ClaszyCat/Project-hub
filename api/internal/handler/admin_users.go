@@ -20,7 +20,11 @@ import (
 // password sementara yang wajib diganti saat login pertama. User keluar dinonaktifkan,
 // bukan dihapus, supaya namanya tetap tampil di MoM & keputusan lama.
 
-var validRoles = map[string]bool{"admin": true, "pm": true, "staf": true}
+// Role global: admin, pm, lalu role per divisi. Daftar sama dengan constraint users_role_check.
+var validRoles = map[string]bool{
+	"admin": true, "pm": true, "fed": true, "bd": true, "gd": true, "mg": true,
+	"3d": true, "uiux": true, "hr": true, "sosmed": true, "bod": true,
+}
 
 // Tanpa huruf/angka yang mirip (0/O, 1/l/I) supaya mudah diketik ulang dari chat.
 const tempAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"

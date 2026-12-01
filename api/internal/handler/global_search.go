@@ -22,7 +22,7 @@ type GlobalHit struct {
 }
 
 // GET /search?q= — pencarian lintas proyek untuk palet Ctrl+K.
-// Aturan akses sama dengan halaman lain: proyek restricted hanya untuk anggota/admin,
+// Aturan akses sama dengan halaman lain: proyek hanya untuk anggotanya (Admin/PM/BOD melihat semua),
 // MoM draf/review hanya untuk PM proyek/admin, keputusan & action hanya yang terverifikasi.
 func (h *Handler) GlobalSearch(c *fiber.Ctx) error {
 	q := strings.TrimSpace(c.Query("q"))
@@ -40,7 +40,7 @@ func (h *Handler) GlobalSearch(c *fiber.Ctx) error {
 		WITH q AS (SELECT to_tsquery('simple', $3) AS tsq),
 		vis AS (
 			SELECT p.id, p.uid, p.name, p.visibility,
-			       ($2 OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = $1 AND m.role = 'pm')) AS manage
+			       ($4 OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = $1 AND m.role = 'pm')) AS manage
 			FROM projects p
 			WHERE `+visibleToUser+`
 		)
@@ -72,7 +72,7 @@ func (h *Handler) GlobalSearch(c *fiber.Ctx) error {
 			 LIMIT 12)
 		) r
 		ORDER BY 10 DESC, 8 DESC NULLS LAST
-		LIMIT 20`, uid, admin, tsq)
+		LIMIT 20`, uid, middleware.SeesAllProjects(c), tsq, admin)
 	if err != nil {
 		return err
 	}

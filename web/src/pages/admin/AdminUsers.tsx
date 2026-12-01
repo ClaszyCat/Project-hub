@@ -3,29 +3,25 @@ import { Link } from 'react-router-dom'
 import { useAdminUsers } from '../../api/hooks'
 import type { AdminUser, Role } from '../../api/types'
 import { AddUserModal, ManageUserModal } from '../../components/UserModals'
+import Dropdown from '../../components/Dropdown'
 import { Avatar, Button, Card, ErrorBox, Pill, SectionLabel, Spinner } from '../../components/ui'
 import { IconCheck, IconPlus, IconSearch, IconX } from '../../components/icons'
 import { shortDate } from '../../lib/format'
+import { ROLES, roleMeta } from '../../lib/roles'
 
-const roleLabel: Record<Role, string> = { admin: 'Admin', pm: 'PM', staf: 'Staf' }
-const roleTone: Record<Role, 'info' | 'ok' | 'soft'> = { admin: 'info', pm: 'ok', staf: 'soft' }
+// Filter role: dropdown (11 role terlalu banyak untuk tab).
+const ALL = '' as const
+const ALL_KEY = '__all'
 
-const FILTERS: { value: '' | Role; label: string }[] = [
-  { value: '', label: 'Semua' },
-  { value: 'admin', label: 'Admin' },
-  { value: 'pm', label: 'PM' },
-  { value: 'staf', label: 'Staf' },
-]
-
-// Matriks hak akses per role global (sesuai api/internal/handler/access.go dan PLAN bagian 2).
-const PERMS: { label: string; admin: boolean | string; pm: boolean | string; staf: boolean | string }[] = [
-  { label: 'Baca proyek internal', admin: true, pm: true, staf: true },
-  { label: 'Baca proyek restricted/client', admin: 'Semua', pm: 'Jika anggota', staf: 'Jika anggota' },
-  { label: 'Buat proyek baru', admin: true, pm: true, staf: false },
-  { label: 'Buat, verifikasi, terbitkan MoM', admin: 'Semua', pm: 'Sebagai PM proyek', staf: 'Sebagai PM proyek' },
-  { label: 'Komentar, link, centang action item', admin: true, pm: 'Jika anggota', staf: 'Jika anggota' },
-  { label: 'Halaman Admin & pengaturan AI', admin: true, pm: false, staf: false },
-  { label: 'Tambah & kelola user', admin: true, pm: false, staf: false },
+// Matriks hak akses per role global (sesuai api/internal/handler/access.go).
+// Kolom "Divisi" = FED, UI/UX, GD, MG, 3D, BD, HR, SOSMED.
+const PERMS: { label: string; admin: boolean | string; pm: boolean | string; bod: boolean | string; div: boolean | string }[] = [
+  { label: 'Lihat proyek & task', admin: 'Semua', pm: 'Semua', bod: 'Semua', div: 'Jika di-assign' },
+  { label: 'Buat proyek baru', admin: true, pm: true, bod: false, div: false },
+  { label: 'Buat, verifikasi, terbitkan MoM', admin: 'Semua', pm: 'Sebagai PM proyek', bod: 'Sebagai PM proyek', div: 'Sebagai PM proyek' },
+  { label: 'Komentar, link, centang action item', admin: true, pm: 'Jika anggota', bod: 'Jika anggota', div: 'Jika anggota' },
+  { label: 'Halaman Admin & pengaturan AI', admin: true, pm: false, bod: false, div: false },
+  { label: 'Tambah & kelola user', admin: true, pm: false, bod: false, div: false },
 ]
 
 function Perm({ v }: { v: boolean | string }) {
@@ -36,7 +32,7 @@ function Perm({ v }: { v: boolean | string }) {
 
 export default function AdminUsers() {
   const { data, isLoading, error } = useAdminUsers()
-  const [role, setRole] = useState<'' | Role>('')
+  const [role, setRole] = useState<typeof ALL | Role>(ALL)
   const [q, setQ] = useState('')
   const [adding, setAdding] = useState(false)
   const [managing, setManaging] = useState<AdminUser | null>(null)
@@ -61,22 +57,22 @@ export default function AdminUsers() {
             aria-label="Cari user"
           />
         </div>
-        <div className="flex gap-0.5 rounded-full bg-soft p-1">
-          {FILTERS.map((f) => {
-            const n = f.value ? (data ?? []).filter((u) => u.role === f.value).length : data?.length
-            return (
-              <button
-                key={f.value}
-                onClick={() => setRole(f.value)}
-                className={`rounded-full px-4 py-2 text-[13.5px] ${
-                  role === f.value ? 'bg-panel font-medium text-ink shadow-sm' : 'text-ink2'
-                }`}
-              >
-                {f.label} <span className="text-ink3">{n ?? ''}</span>
-              </button>
-            )
-          })}
-        </div>
+        <Dropdown
+          variant="pill"
+          label="Role"
+          value={role || ALL_KEY}
+          onChange={(v) => setRole(v === ALL_KEY ? ALL : (v as Role))}
+          menuWidth={260}
+          alignLeft
+          options={[
+            { value: ALL_KEY, label: 'Semua role', hint: `${data?.length ?? 0} user` },
+            ...ROLES.map((r) => ({
+              value: r.value as string,
+              label: `${r.short} · ${r.label}`,
+              hint: `${(data ?? []).filter((u) => u.role === r.value).length} user`,
+            })),
+          ]}
+        />
         <span className="flex-1" />
         <Button variant="dark" onClick={() => setAdding(true)}>
           <IconPlus />Tambah user
@@ -115,7 +111,7 @@ export default function AdminUsers() {
                     </div>
                   </td>
                   <td className="px-5 py-4">
-                    <Pill tone={roleTone[u.role]}>{roleLabel[u.role]}</Pill>
+                    <span title={roleMeta[u.role]?.label}><Pill tone={roleMeta[u.role]?.tone ?? 'soft'}>{roleMeta[u.role]?.short ?? u.role}</Pill></span>
                   </td>
                   <td className="px-5 py-4">
                     {u.projects.length === 0 ? (
@@ -167,7 +163,8 @@ export default function AdminUsers() {
               <th className="px-6 py-3 font-medium">Aksi</th>
               <th className="px-6 py-3 font-medium">Admin</th>
               <th className="px-6 py-3 font-medium">PM</th>
-              <th className="px-6 py-3 font-medium">Staf</th>
+              <th className="px-6 py-3 font-medium">BOD</th>
+              <th className="px-6 py-3 font-medium">Divisi lain</th>
             </tr>
           </thead>
           <tbody>
@@ -176,7 +173,8 @@ export default function AdminUsers() {
                 <td className="px-6 py-3">{p.label}</td>
                 <td className="px-6 py-3"><Perm v={p.admin} /></td>
                 <td className="px-6 py-3"><Perm v={p.pm} /></td>
-                <td className="px-6 py-3"><Perm v={p.staf} /></td>
+                <td className="px-6 py-3"><Perm v={p.bod} /></td>
+                <td className="px-6 py-3"><Perm v={p.div} /></td>
               </tr>
             ))}
           </tbody>

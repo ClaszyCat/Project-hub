@@ -6,12 +6,13 @@ import Dropdown, { type DropdownOption } from './Dropdown'
 import { Avatar, Button, ErrorBox } from './ui'
 import { IconCheck, IconLock, IconShield } from './icons'
 import { useDialog } from './ConfirmDialog'
+import { ROLES } from '../lib/roles'
 
-export const ROLE_OPTIONS: DropdownOption<Role>[] = [
-  { value: 'staf', label: 'Staf', hint: 'Akses proyek tempat dia jadi anggota' },
-  { value: 'pm', label: 'PM', hint: 'Bisa membuat proyek baru' },
-  { value: 'admin', label: 'Admin', hint: 'Akses semua proyek & halaman Admin' },
-]
+export const ROLE_OPTIONS: DropdownOption<Role>[] = ROLES.map((r) => ({
+  value: r.value,
+  label: `${r.short} · ${r.label}`,
+  hint: r.hint,
+}))
 
 /** Password sementara: tampil sekali, tombol Salin. */
 function TempPassword({ email, password }: { email: string; password: string }) {
@@ -59,7 +60,7 @@ function AddUserForm({ onDone }: { onDone: () => void }) {
   const create = useCreateUser()
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
-  const [role, setRole] = useState<Role>('staf')
+  const [role, setRole] = useState<Role>('fed')
   const [result, setResult] = useState<{ email: string; password: string; name: string } | null>(null)
 
   const submit = (e: FormEvent) => {
@@ -97,7 +98,8 @@ function AddUserForm({ onDone }: { onDone: () => void }) {
         <Dropdown label="Role global" value={role} onChange={setRole} options={ROLE_OPTIONS} />
       </div>
       <p className="mb-5 text-[12.5px] text-ink2">
-        Password sementara dibuat otomatis setelah user disimpan. Akses ke proyek tertentu diatur PM lewat Kelola anggota.
+        Password sementara dibuat otomatis setelah user disimpan. Selain Admin, PM, dan BOD, user hanya melihat proyek
+        tempat dia di-assign lewat Kelola anggota.
       </p>
       {create.error && <div className="mb-4"><ErrorBox message={create.error.message} /></div>}
       <div className="flex justify-end gap-2.5">

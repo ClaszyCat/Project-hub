@@ -5,10 +5,11 @@ import Modal from './Modal'
 import Dropdown, { type DropdownOption } from './Dropdown'
 import { Avatar, Button, ErrorBox } from './ui'
 import { useDialog } from './ConfirmDialog'
+import { roleMeta } from '../lib/roles'
 
 const ROLE_OPTIONS: DropdownOption<ProjectRole>[] = [
   { value: 'pm', label: 'PM pengelola', hint: 'Membuat & memverifikasi MoM' },
-  { value: 'staf', label: 'Staf', hint: 'Komentar, link file, centang action item' },
+  { value: 'staf', label: 'Anggota', hint: 'Lihat proyek, komentar, link file, centang action item' },
 ]
 
 export default function MembersModal({
@@ -44,7 +45,10 @@ export default function MembersModal({
           return (
             <div key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line py-3 last:border-0">
               <Avatar text={m.initials} />
-              <b className="flex-1 font-medium">{m.name}</b>
+              <div className="min-w-0 flex-1">
+                <b className="block truncate font-medium">{m.name}</b>
+                <span className="text-[12.5px] text-ink3">{roleMeta[m.globalRole]?.label ?? m.globalRole}</span>
+              </div>
               <Dropdown
                 size="sm"
                 label={`Role ${m.name}`}
@@ -87,7 +91,7 @@ export default function MembersModal({
           options={candidates.map((u) => ({
             value: u.id,
             label: u.name,
-            hint: u.email,
+            hint: `${roleMeta[u.role]?.short ?? u.role} · ${u.email}`,
             icon: <Avatar text={u.initials} size={28} />,
           }))}
         />
@@ -106,8 +110,8 @@ export default function MembersModal({
 
       <p className="mt-4 text-[12.5px] leading-normal text-ink2">
         <b className="font-medium text-ink">PM pengelola</b> membuat dan memverifikasi MoM.{' '}
-        <b className="font-medium text-ink">Staf</b> dapat berkomentar, menambah link file, dan menandai action item.
-        {project.visibility !== 'internal' && ` Proyek ini ${project.visibility === 'client' ? 'Client' : 'Restricted'}: hanya anggota yang bisa melihatnya.`}
+        <b className="font-medium text-ink">Anggota</b> dapat melihat proyek, berkomentar, menambah link file, dan menandai action item.
+        {' '}Selain Admin, PM, dan BOD, hanya anggota yang bisa melihat proyek ini beserta task-nya.
       </p>
     </Modal>
   )

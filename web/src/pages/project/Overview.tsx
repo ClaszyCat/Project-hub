@@ -8,6 +8,7 @@ import {
   IconArrow, IconExt, IconPlus, IconSpark, LinkIcon,
 } from '../../components/icons'
 import { VisibilityIcon } from '../../lib/visibility'
+import { roleMeta } from '../../lib/roles'
 import { useDialog } from '../../components/ConfirmDialog'
 import { longDate } from '../../lib/format'
 
@@ -117,7 +118,7 @@ export default function Overview() {
                 <div>
                   <b className="block font-medium">{m.name}</b>
                   <span className="text-[12.5px] text-ink3">
-                    {m.role === 'pm' ? 'PM pengelola · buat & verifikasi MoM' : 'Staf · komentar, file, action item'}
+                    {roleMeta[m.globalRole]?.short ?? m.globalRole} · {m.role === 'pm' ? 'PM pengelola, buat & verifikasi MoM' : 'Anggota'}
                   </span>
                 </div>
                 {m.role === 'pm' && <span className="ml-auto"><Pill tone="info">Pengelola</Pill></span>}

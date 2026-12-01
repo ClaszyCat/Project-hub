@@ -119,9 +119,10 @@ export default function AdminOverview() {
 
 export function RoleLegend() {
   const rows = [
-    { role: 'Admin', desc: 'Semua proyek, halaman Admin, pengaturan AI, undang user' },
-    { role: 'PM', desc: 'Membuat proyek; jadi pengelola proyek yang ia buat' },
-    { role: 'Staf', desc: 'Membaca proyek internal; berkontribusi di proyek tempat ia jadi anggota' },
+    { role: 'Admin', desc: 'Semua proyek, halaman Admin, pengaturan AI, tambah & kelola user' },
+    { role: 'PM', desc: 'Melihat semua proyek, membuat proyek, jadi pengelola proyek yang ia buat' },
+    { role: 'BOD', desc: 'Melihat semua proyek' },
+    { role: 'Divisi', desc: 'FED, UI/UX, GD, MG, 3D, BD, HR, SOSMED: hanya proyek & task tempat ia di-assign' },
   ]
   return (
     <div>

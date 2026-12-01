@@ -3,6 +3,7 @@
 
 /** Role global (lihat lib/roles.ts) */
 export type Role = 'admin' | 'pm' | 'bod' | 'fed' | 'uiux' | 'gd' | 'mg' | '3d' | 'bd' | 'hr' | 'sosmed'
+/** Peran di dalam satu proyek (bukan role global). 'staf' = anggota biasa. */
 export type ProjectRole = 'pm' | 'staf'
 export type ProjectStatus = 'aktif' | 'selesai' | 'ditunda'
 export type Visibility = 'internal' | 'restricted' | 'client'
@@ -42,7 +43,10 @@ export interface Member {
   id: string
   name: string
   initials: string
+  /** Peran di proyek: pm = PM pengelola, staf = anggota */
   role: ProjectRole
+  /** Role global/divisi (FED, UI/UX, ...) */
+  globalRole: Role
 }
 
 export interface DocLink {

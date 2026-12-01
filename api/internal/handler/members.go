@@ -45,7 +45,7 @@ func (h *Handler) ListMembers(c *fiber.Ctx) error {
 
 func (h *Handler) queryMembers(c *fiber.Ctx, projectID int64) ([]Member, error) {
 	rows, err := h.db.Query(c.UserContext(), `
-		SELECT u.uid::text, u.name, m.role FROM project_members m JOIN users u ON u.id = m.user_id
+		SELECT u.uid::text, u.name, m.role, u.role FROM project_members m JOIN users u ON u.id = m.user_id
 		WHERE m.project_id = $1 ORDER BY (m.role = 'pm') DESC, u.name`, projectID)
 	if err != nil {
 		return nil, err
@@ -54,7 +54,7 @@ func (h *Handler) queryMembers(c *fiber.Ctx, projectID int64) ([]Member, error) 
 	out := []Member{}
 	for rows.Next() {
 		var m Member
-		if err := rows.Scan(&m.ID, &m.Name, &m.Role); err != nil {
+		if err := rows.Scan(&m.ID, &m.Name, &m.Role, &m.GlobalRole); err != nil {
 			return nil, err
 		}
 		m.Initials = initials(m.Name)

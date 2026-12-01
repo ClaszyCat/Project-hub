@@ -94,10 +94,11 @@ func (h *Handler) ListProjects(c *fiber.Ctx) error {
 }
 
 type Member struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Initials string `json:"initials"`
-	Role     string `json:"role"`
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Initials   string `json:"initials"`
+	Role       string `json:"role"`       // peran di proyek: pm (pengelola) | staf (anggota)
+	GlobalRole string `json:"globalRole"` // role global/divisi: admin, pm, fed, uiux, ...
 }
 
 type DocLink struct {

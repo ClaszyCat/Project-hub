@@ -439,7 +439,7 @@ function Labeled({ label, hint, last, children }: { label: string; hint?: string
   )
 }
 
-/** Tampilan baca: untuk staf, atau PM yang membuka versi lama. */
+/** Tampilan baca: untuk anggota non-PM, atau PM yang membuka versi lama. */
 function MomView({
   mom, project, onVersion, variant,
 }: {

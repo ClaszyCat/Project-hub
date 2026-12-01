@@ -16,8 +16,7 @@ import (
 // Aturan MoM:
 //   - Hanya PM proyek/Admin yang membuat & mengedit MoM.
 //   - Pembaca lain hanya melihat MoM berstatus published.
-//   - Simpan MoM draft/review = timpa versi saat ini.
-//     Simpan MoM published = versi baru (mom_versions), versi lama tetap bisa dibuka.
+//   - Simpan MoM = edit langsung (tanpa versi). Isi MoM ada di satu baris mom_versions.
 
 type MomSummary struct {
 	ID               string    `json:"id"`
@@ -483,22 +482,14 @@ func (h *Handler) UpdateMom(c *fiber.Ctx) error {
 		if err := checkUsersExist(ctx, tx, users.ids); err != nil {
 			return err
 		}
-		// Kunci baris MoM supaya dua simpan bersamaan tidak membuat nomor versi yang sama.
+		// Kunci baris MoM supaya dua simpan bersamaan tidak saling menimpa setengah jalan.
 		var status string
 		if err := tx.QueryRow(ctx, `SELECT status, current_version, uid::text FROM moms WHERE id = $1 FOR UPDATE`, momID).
 			Scan(&status, &version, &momUID); err != nil {
 			return err
 		}
 
-		if status == "published" {
-			version++
-			if _, err := tx.Exec(ctx, `
-				INSERT INTO mom_versions (mom_id, version, participants, scope_of_work, note, note_doc, transcript, created_by)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-				momID, version, users.participants, users.sow, in.Note, in.noteDocClean, in.Transcript, uid); err != nil {
-				return err
-			}
-		} else if _, err := tx.Exec(ctx, `
+		if _, err := tx.Exec(ctx, `
 			UPDATE mom_versions SET participants = $3, scope_of_work = $4, note = $5, note_doc = $6, transcript = $7
 			WHERE mom_id = $1 AND version = $2`,
 			momID, version, users.participants, users.sow, in.Note, in.noteDocClean, in.Transcript); err != nil {
@@ -512,7 +503,7 @@ func (h *Handler) UpdateMom(c *fiber.Ctx) error {
 			momID, in.Title, in.MeetingDate, in.FathomURL, version); err != nil {
 			return err
 		}
-		// MoM terbit: action item langsung mengikuti Scope of Work versi baru.
+		// MoM terbit: action item langsung mengikuti Scope of Work yang baru diedit.
 		if status == "published" {
 			if err := syncSowItems(ctx, tx, momID, uid); err != nil {
 				return err

@@ -13,7 +13,6 @@ import RichEditor, { EMPTY_DOC, RichView } from '../../components/RichEditor'
 import MemberMultiSelect from '../../components/MemberMultiSelect'
 import PhotoAttachments from '../../components/PhotoAttachments'
 import ShareMomModal from '../../components/ShareMomModal'
-import Dropdown from '../../components/Dropdown'
 import { appendBullets, buildShareText, docToText } from '../../lib/momShare'
 
 export type MomVariant = 'page' | 'peek'
@@ -25,28 +24,18 @@ export type MomVariant = 'page' | 'peek'
 export default function MomPage({ variant = 'page' }: { variant?: MomVariant }) {
   const { id, momId } = useParams()
   const { data: project } = useProject(id)
-  const [version, setVersion] = useState<number | undefined>()
-  const { data: mom, isLoading, error } = useMom(momId, version)
+  const { data: mom, isLoading, error } = useMom(momId)
 
   if (!project) return null
   if (momId && isLoading) return <div className="grid place-items-center py-16"><Spinner /></div>
   if (error) return <ErrorBox message={error.message} />
 
-  const viewingOld = !!mom && mom.version !== mom.currentVersion
-  if (!project.canManage || viewingOld) {
+  if (!project.canManage) {
     if (!mom) return <Placeholder title="Hanya PM atau Admin yang dapat membuat MoM" />
-    return <MomView mom={mom} project={project} onVersion={setVersion} variant={variant} />
+    return <MomView mom={mom} project={project} variant={variant} />
   }
-  // key: form di-reset kalau pindah MoM atau setelah tersimpan jadi versi baru
-  return (
-    <MomForm
-      key={`${momId ?? 'new'}-${mom?.currentVersion ?? 0}`}
-      project={project}
-      mom={mom}
-      onVersion={setVersion}
-      variant={variant}
-    />
-  )
+  // key: form di-reset kalau pindah MoM
+  return <MomForm key={momId ?? 'new'} project={project} mom={mom} variant={variant} />
 }
 
 function MomHeader({ mom, title, right, compact }: { mom?: MomDetail; title: string; right?: ReactNode; compact?: boolean }) {
@@ -60,7 +49,6 @@ function MomHeader({ mom, title, right, compact }: { mom?: MomDetail; title: str
           ) : (
             <Pill dot>Draf baru</Pill>
           )}
-          {mom && mom.currentVersion > 1 && <Pill tone="info">v{mom.version}</Pill>}
         </h2>
         <p className="mt-1 text-sm text-ink2">
           {mom
@@ -73,28 +61,6 @@ function MomHeader({ mom, title, right, compact }: { mom?: MomDetail; title: str
   )
 }
 
-function VersionPicker({ mom, onVersion }: { mom: MomDetail; onVersion: (v: number | undefined) => void }) {
-  if (mom.versions.length < 2) return null
-  return (
-    <Dropdown
-      variant="pill"
-      size="sm"
-      label="Versi"
-      value={String(mom.version)}
-      menuWidth={280}
-      onChange={(v) => {
-        const n = Number(v)
-        onVersion(n === mom.currentVersion ? undefined : n)
-      }}
-      options={mom.versions.map((v) => ({
-        value: String(v.version),
-        label: `v${v.version}${v.version === mom.currentVersion ? ' (terbaru)' : ''}`,
-        hint: `${v.createdBy} · ${timeAgo(v.createdAt)}`,
-      }))}
-    />
-  )
-}
-
 const emptySow = (): SowRow => ({ assigneeId: null, assigneeName: '', task: '', dueDate: null })
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz'
 
@@ -104,11 +70,10 @@ function picName(r: SowRow, members: ProjectDetail['members']) {
 }
 
 function MomForm({
-  project, mom, onVersion, variant,
+  project, mom, variant,
 }: {
   project: ProjectDetail
   mom?: MomDetail
-  onVersion: (v: number | undefined) => void
   variant: MomVariant
 }) {
   const peek = variant === 'peek'
@@ -157,7 +122,7 @@ function MomForm({
     return r.id
   }
 
-  const willVersion = mom?.status === 'published'
+  const isPublished = mom?.status === 'published'
   const [published, setPublished] = useState(false)
 
   // Tombol Simpan: simpan isi form lalu terbitkan. Saran AI yang tidak dipilih ditolak otomatis,
@@ -169,7 +134,6 @@ function MomForm({
       if (mom) await publish.mutateAsync(undefined)
       else await api(`/moms/${id}/publish`, { method: 'POST' })
       setPublished(true)
-      onVersion(undefined)
       // MoM baru: lanjut di halaman MoM itu.
       if (!mom) navigate(`/proyek/${project.id}/mom/${id}/penuh`, { replace: true })
     } catch {
@@ -181,9 +145,9 @@ function MomForm({
     doSave()
   }
 
-  // Draf tersimpan otomatis (tanpa tombol) supaya pekerjaan tidak hilang. MoM terbit tidak di-autosave
-  // karena setiap simpan = versi baru.
-  const autosave = !!mom && !willVersion
+  // Draf tersimpan otomatis (tanpa tombol) supaya pekerjaan tidak hilang. MoM yang sudah terbit
+  // disimpan lewat tombol Simpan (perubahan ikut ke action item & Decision History).
+  const autosave = !!mom && !isPublished
   const persistRef = useRef(persist)
   persistRef.current = persist
   const bodyKey = JSON.stringify(body)
@@ -272,7 +236,6 @@ function MomForm({
         title={mom ? mom.title : 'MoM baru'}
         right={
           <div className="flex flex-wrap items-center gap-3">
-            {mom && <VersionPicker mom={mom} onVersion={onVersion} />}
             <Button type="button" onClick={() => setSharing(true)} disabled={!title.trim()}
               title={!title.trim() ? 'Isi judul dulu' : undefined}>
               <IconSend size={16} />Bagikan
@@ -285,18 +248,12 @@ function MomForm({
                 : ''}
             </span>
             <Button type="submit" variant="dark" disabled={save.isPending || publish.isPending || analyzing}>
-              {willVersion ? `Simpan sebagai v${mom.currentVersion + 1}` : 'Simpan'}
+              Simpan
             </Button>
           </div>
         }
       />
 
-      {willVersion && (
-        <div className="mb-[18px] rounded-[20px] bg-infobg px-[22px] py-3.5 text-sm text-info">
-          MoM ini sudah terbit. Menyimpan perubahan akan membuat <b>versi {mom.currentVersion + 1}</b>; versi lama
-          tetap bisa dibuka.
-        </div>
-      )}
       {(save.error ?? publish.error) && <div className="mb-[18px]"><ErrorBox message={(save.error ?? publish.error)!.message} /></div>}
 
       <div className={peek ? 'flex flex-col gap-[18px]' : 'grid grid-cols-1 items-start gap-[22px] xl:grid-cols-[minmax(0,1fr)_400px]'}>
@@ -473,14 +430,12 @@ function Labeled({ label, hint, last, children }: { label: string; hint?: string
 
 /** Tampilan baca: untuk anggota non-PM, atau PM yang membuka versi lama. */
 function MomView({
-  mom, project, onVersion, variant,
+  mom, project, variant,
 }: {
   mom: MomDetail
   project: ProjectDetail
-  onVersion: (v: number | undefined) => void
   variant: MomVariant
 }) {
-  const old = mom.version !== mom.currentVersion
   const [sharing, setSharing] = useState(false)
   const { data: files } = useAttachments(mom.id)
   const shareText = buildShareText({
@@ -494,18 +449,9 @@ function MomView({
   return (
     <>
       <MomHeader compact={variant === 'peek'} mom={mom} title={mom.title} right={
-        <div className="flex flex-wrap items-center gap-3">
-          <VersionPicker mom={mom} onVersion={onVersion} />
-          <Button type="button" onClick={() => setSharing(true)}><IconSend size={16} />Bagikan</Button>
-        </div>
+        <Button type="button" onClick={() => setSharing(true)}><IconSend size={16} />Bagikan</Button>
       } />
       <ShareMomModal open={sharing} onClose={() => setSharing(false)} text={shareText} />
-      {old && (
-        <div className="mb-[18px] flex items-center justify-between rounded-[20px] bg-warnbg px-[22px] py-3.5 text-sm text-warn">
-          Anda melihat versi lama (v{mom.version}).
-          <button className="font-medium underline" onClick={() => onVersion(undefined)}>Buka versi terbaru</button>
-        </div>
-      )}
       <Card className="px-[30px] py-7">
         <div className="mb-6 flex flex-wrap gap-x-8 gap-y-2 text-sm">
           <span><span className="text-ink3">Tanggal</span> {longDate(mom.meetingDate)}</span>
@@ -543,9 +489,9 @@ function MomView({
             </a>
           ))}
         </div>
-        {/* Hanya PM proyek/Admin yang bisa menambah file; anggota lain hanya melihat. Versi lama hanya baca. */}
+        {/* Hanya PM proyek/Admin yang bisa menambah file; anggota lain hanya melihat. */}
         <div className="mb-6">
-          <PhotoAttachments momId={mom.id} canUpload={project.canManage} readOnly={mom.version !== mom.currentVersion} />
+          <PhotoAttachments momId={mom.id} canUpload={project.canManage} />
         </div>
 
         <SectionLabel>Catatan</SectionLabel>

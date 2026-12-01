@@ -12,7 +12,6 @@ function meta(m: MomSummary): string {
   const parts = [longDate(m.meetingDate), `${m.participantCount} peserta`]
   if (m.hasFathom && m.hasTranscript) parts.push('Fathom + transkrip')
   else if (m.hasFathom) parts.push('Fathom')
-  if (m.version > 1) parts.push(`v${m.version}`)
   return parts.join(' · ')
 }
 

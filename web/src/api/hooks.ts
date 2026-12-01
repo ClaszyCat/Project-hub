@@ -111,10 +111,10 @@ export function useMoms(projectId: string | undefined) {
   })
 }
 
-export function useMom(momId: string | undefined, version?: number) {
+export function useMom(momId: string | undefined) {
   return useQuery({
-    queryKey: ['mom', momId, version ?? 'current'],
-    queryFn: () => api<MomDetail>(`/moms/${momId}${version ? `?version=${version}` : ''}`),
+    queryKey: ['mom', momId],
+    queryFn: () => api<MomDetail>(`/moms/${momId}`),
     enabled: !!momId,
   })
 }

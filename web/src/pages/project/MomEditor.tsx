@@ -405,7 +405,7 @@ function MomForm({
               <Button type="button" size="sm" className="mb-3" onClick={() => setLinks((ls) => [...ls, { label: '', url: '' }])}>
                 <IconPlus size={15} />Tambah link
               </Button>
-              <PhotoAttachments momId={mom?.id} canUpload={project.canContribute} />
+              <PhotoAttachments momId={mom?.id} canUpload={project.canManage} />
             </Labeled>
 
             <Labeled label="Catatan" hint="keputusan yang dipilih masuk ke sini; boleh diedit" last>
@@ -543,9 +543,9 @@ function MomView({
             </a>
           ))}
         </div>
-        {/* Anggota proyek tetap bisa menambah file di MoM terbit; versi lama hanya baca */}
+        {/* Hanya PM proyek/Admin yang bisa menambah file; anggota lain hanya melihat. Versi lama hanya baca. */}
         <div className="mb-6">
-          <PhotoAttachments momId={mom.id} canUpload={project.canContribute} readOnly={mom.version !== mom.currentVersion} />
+          <PhotoAttachments momId={mom.id} canUpload={project.canManage} readOnly={mom.version !== mom.currentVersion} />
         </div>
 
         <SectionLabel>Catatan</SectionLabel>

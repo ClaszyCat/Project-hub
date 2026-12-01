@@ -62,7 +62,7 @@ func (h *Handler) queryAttachments(c *fiber.Ctx, momID int64, canManage bool) ([
 			return nil, err
 		}
 		a.URL = "/api/v1/attachments/" + a.ID
-		a.CanDelete = canManage || (mine != nil && *mine)
+		a.CanDelete = canManage
 		out = append(out, a)
 	}
 	return out, rows.Err()
@@ -109,7 +109,7 @@ func cleanFilename(name, contentType string) string {
 }
 
 // POST /moms/:id/attachments — multipart field "file" (+ "caption" opsional).
-// PM proyek/Admin, atau anggota proyek (kontributor) pada MoM yang boleh mereka buka.
+// Hanya PM proyek/Admin (sama seperti mengedit MoM). Anggota lain hanya melihat & mengunduh.
 func (h *Handler) UploadAttachment(c *fiber.Ctx) error {
 	momID, err := h.momIDParam(c)
 	if err != nil {
@@ -119,8 +119,8 @@ func (h *Handler) UploadAttachment(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	if !ref.access.CanContribute() {
-		return fiber.NewError(fiber.StatusForbidden, "Hanya anggota proyek yang bisa mengunggah file")
+	if !ref.access.CanManage() {
+		return fiber.NewError(fiber.StatusForbidden, "Hanya PM proyek atau Admin yang bisa mengunggah file")
 	}
 
 	fh, err := c.FormFile("file")
@@ -282,14 +282,14 @@ func (h *Handler) GetAttachment(c *fiber.Ctx) error {
 	return c.Send(data)
 }
 
-// DELETE /attachments/:id — PM proyek/Admin, atau yang mengunggah.
+// DELETE /attachments/:id — PM proyek/Admin.
 func (h *Handler) DeleteAttachment(c *fiber.Ctx) error {
 	a, ref, err := h.loadAttachment(c)
 	if err != nil {
 		return err
 	}
-	if !ref.access.CanManage() && !(a.mine && ref.access.CanContribute()) {
-		return fiber.NewError(fiber.StatusForbidden, "Hanya PM proyek atau yang mengunggah file ini yang bisa menghapusnya")
+	if !ref.access.CanManage() {
+		return fiber.NewError(fiber.StatusForbidden, "Hanya PM proyek atau Admin yang bisa menghapus file")
 	}
 	var rel *string
 	if err := h.db.QueryRow(c.UserContext(), `DELETE FROM mom_attachments WHERE id = $1 RETURNING storage_path`, a.id).Scan(&rel); err != nil {

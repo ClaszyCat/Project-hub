@@ -1,5 +1,5 @@
 # Shortcut perintah. Di Windows tanpa `make`, lihat padanan docker compose di README.
-.PHONY: up down logs ps tools seed seed-demo reset-db psql migration build-prod
+.PHONY: up down logs ps tools seed seed-demo reset-db psql migration build-prod online online-url offline
 
 up:
 	docker compose up --build
@@ -37,3 +37,15 @@ migration:
 
 build-prod:
 	docker compose -f docker-compose.prod.yml build
+
+# Online dari laptop lewat Cloudflare Tunnel (lihat docker-compose.online.yml)
+online:
+	docker compose down
+	docker compose -f docker-compose.online.yml up -d --build
+	@echo "Tunggu sebentar, lalu jalankan: make online-url"
+
+online-url:
+	@docker compose -f docker-compose.online.yml logs tunnel 2>&1 | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1
+
+offline:
+	docker compose -f docker-compose.online.yml down

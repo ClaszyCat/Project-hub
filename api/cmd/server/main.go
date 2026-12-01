@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"path/filepath"
+	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/logger"
@@ -32,6 +33,9 @@ func main() {
 	app := fiber.New(fiber.Config{
 		AppName:      "Project Hub API",
 		ErrorHandler: handler.ErrorHandler,
+		// Di belakang Cloudflare Tunnel: IP asli pengunjung ada di header ini (dipakai pembatas login).
+		// Kosong = pakai IP koneksi. Jangan diisi kalau server bisa diakses langsung tanpa proxy.
+		ProxyHeader: cfg.TrustProxyHeader,
 	})
 	app.Use(recover.New())
 	app.Use(logger.New())
@@ -46,7 +50,8 @@ func main() {
 	api.Get("/health", h.Health)
 
 	// Auth
-	api.Post("/auth/login", h.Login)
+	// Maks 10 percobaan login per menit per IP, supaya password tidak bisa ditebak beruntun.
+	api.Post("/auth/login", middleware.RateLimit(10, time.Minute, "Terlalu banyak percobaan login. Coba lagi 1 menit lagi."), h.Login)
 	api.Post("/auth/logout", h.Logout)
 	api.Get("/auth/me", auth, h.Me)
 

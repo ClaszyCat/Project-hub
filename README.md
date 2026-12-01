@@ -44,6 +44,23 @@ Get-Content seed/seed.sql | docker compose exec -T db psql -U projecthub -d proj
 Daftar lengkap ada di Dashboard Admin, User & Role. User baru ditambahkan Admin dari halaman itu (password sementara).
 `make seed` mengisi ulang akun contoh lama dan menghapus data; untuk tim, cukup jalankan sekali di awal.
 
+### Online dari laptop (Cloudflare Tunnel)
+
+Supaya tim bisa membuka Project Hub dari luar selama laptop menyala:
+
+```bash
+make online        # matikan mode dev, build FE+BE produksi, nyalakan tunnel
+make online-url    # tampilkan alamat https://....trycloudflare.com untuk dibagikan
+make offline       # matikan
+```
+
+Tanpa `make` (PowerShell): `docker compose down`, lalu `docker compose -f docker-compose.online.yml up -d --build`,
+dan cari alamatnya di `docker compose -f docker-compose.online.yml logs tunnel`.
+
+- Data sama dengan mode dev (database & `api/uploads`). Jangan jalankan `make up` dan `make online` bersamaan.
+- Alamat berubah setiap tunnel dinyalakan ulang. Untuk alamat tetap (mis. `hub.dipainhouse.com`) perlu domain di Cloudflare.
+- Laptop jangan sleep. Login dibatasi 10 percobaan/menit per IP; cookie hanya lewat HTTPS.
+
 Hot reload sudah aktif. Ubah file di `api/` maka server Go otomatis rebuild (air), dan ubah file di `web/` maka browser otomatis refresh (Vite).
 
 ### Perintah

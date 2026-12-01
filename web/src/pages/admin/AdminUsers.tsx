@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAdminUsers } from '../../api/hooks'
-import type { Role } from '../../api/types'
+import type { AdminUser, Role } from '../../api/types'
+import { AddUserModal, ManageUserModal } from '../../components/UserModals'
 import { Avatar, Button, Card, ErrorBox, Pill, SectionLabel, Spinner } from '../../components/ui'
 import { IconCheck, IconPlus, IconSearch, IconX } from '../../components/icons'
 import { shortDate } from '../../lib/format'
@@ -24,7 +25,7 @@ const PERMS: { label: string; admin: boolean | string; pm: boolean | string; sta
   { label: 'Buat, verifikasi, terbitkan MoM', admin: 'Semua', pm: 'Sebagai PM proyek', staf: 'Sebagai PM proyek' },
   { label: 'Komentar, link, centang action item', admin: true, pm: 'Jika anggota', staf: 'Jika anggota' },
   { label: 'Halaman Admin & pengaturan AI', admin: true, pm: false, staf: false },
-  { label: 'Undang & kelola user', admin: true, pm: false, staf: false },
+  { label: 'Tambah & kelola user', admin: true, pm: false, staf: false },
 ]
 
 function Perm({ v }: { v: boolean | string }) {
@@ -37,6 +38,8 @@ export default function AdminUsers() {
   const { data, isLoading, error } = useAdminUsers()
   const [role, setRole] = useState<'' | Role>('')
   const [q, setQ] = useState('')
+  const [adding, setAdding] = useState(false)
+  const [managing, setManaging] = useState<AdminUser | null>(null)
 
   const users = useMemo(() => {
     const term = q.trim().toLowerCase()
@@ -75,7 +78,7 @@ export default function AdminUsers() {
           })}
         </div>
         <span className="flex-1" />
-        <Button variant="dark" disabled title="Fitur tambah user dikerjakan setelah demo">
+        <Button variant="dark" onClick={() => setAdding(true)}>
           <IconPlus />Tambah user
         </Button>
       </div>
@@ -99,12 +102,14 @@ export default function AdminUsers() {
             </thead>
             <tbody>
               {users.map((u) => (
-                <tr key={u.id} className="border-b border-line align-top last:border-0">
+                <tr key={u.id} className={`border-b border-line align-top last:border-0 ${u.active ? '' : 'bg-soft/40'}`}>
                   <td className="px-5 py-4">
                     <div className="flex items-center gap-3">
-                      <Avatar text={u.initials} />
+                      <span className={u.active ? '' : 'opacity-50'}><Avatar text={u.initials} /></span>
                       <div>
-                        <div className="font-medium">{u.name}</div>
+                        <div className={`font-medium ${u.active ? '' : 'text-ink2'}`}>
+                          {u.name}{u.self && <span className="ml-1.5 text-[12.5px] font-normal text-ink3">(kamu)</span>}
+                        </div>
                         <div className="text-[13px] text-ink2">{u.email}</div>
                       </div>
                     </div>
@@ -130,10 +135,14 @@ export default function AdminUsers() {
                       </div>
                     )}
                   </td>
-                  <td className="px-5 py-4"><Pill dot tone="ok">Aktif</Pill></td>
+                  <td className="px-5 py-4">
+                    {!u.active ? <Pill dot>Nonaktif</Pill>
+                      : u.mustChangePassword ? <Pill dot tone="warn">Belum ganti password</Pill>
+                      : <Pill dot tone="ok">Aktif</Pill>}
+                  </td>
                   <td className="whitespace-nowrap px-5 py-4 text-[13px] text-ink2">{shortDate(u.createdAt)}</td>
                   <td className="px-5 py-4 text-right">
-                    <Button size="sm" disabled title="Ubah role & nonaktifkan user menyusul">Kelola</Button>
+                    <Button size="sm" onClick={() => setManaging(u)}>Kelola</Button>
                   </td>
                 </tr>
               ))}
@@ -145,6 +154,9 @@ export default function AdminUsers() {
           </div>
         </Card>
       )}
+
+      <AddUserModal open={adding} onClose={() => setAdding(false)} />
+      <ManageUserModal user={managing ? (data?.find((u) => u.id === managing.id) ?? managing) : null} onClose={() => setManaging(null)} />
 
       <Card className="overflow-hidden">
         <div className="px-6 pt-5"><SectionLabel>Hak akses per role global</SectionLabel></div>

@@ -91,6 +91,9 @@ func main() {
 	// Admin
 	api.Get("/admin/overview", auth, h.AdminOverview)
 	api.Get("/admin/users", auth, h.AdminListUsers)
+	api.Post("/admin/users", auth, h.AdminCreateUser)
+	api.Patch("/admin/users/:id", auth, h.AdminUpdateUser)
+	api.Post("/admin/users/:id/reset-password", auth, h.AdminResetPassword)
 	api.Get("/admin/services", auth, h.AdminListServices)
 	api.Get("/admin/services/coverage", auth, h.AdminServiceCoverage)
 	api.Get("/admin/services/:id/projects", auth, h.AdminServiceProjects)

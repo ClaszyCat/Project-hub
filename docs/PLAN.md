@@ -106,7 +106,15 @@ Semua error dikembalikan dalam bentuk `{"error": "pesan"}`.
 - **Kontrak FE/BE tidak sinkron.** `web/src/api/types.ts` ↔ struct Go wajib diubah dalam PR yang sama.
 - **Kualitas AI pada MoM Dipa.** Uji dengan MoM asli sejak 1 Des.
 
-## 8. Setelah demo: akun invite-only
+## 8. Akun dibuat Admin (dibangun 1 Des 2026)
+
+> **Diperbarui 1 Des 2026:** dibangun sebelum demo dengan **password sementara**, bukan link undangan.
+> Admin: Dashboard Admin → User & Role → **Tambah user** (nama, email, role) → password sementara tampil sekali
+> untuk disalin. User wajib ganti password saat login pertama. **Kelola**: ubah nama/email/role, reset password
+> (password sementara baru, semua sesi putus), nonaktifkan/aktifkan. Sesi dicek ke database tiap request
+> (status aktif, role terbaru, versi sesi). Rencana link undangan di bawah belum dibangun.
+
+### Rencana awal (28 Nov): akun invite-only
 
 Diputuskan 28 Nov 2026: dikerjakan **setelah demo 7 Des**. Untuk demo cukup akun dari `seed/seed.sql`.
 

@@ -1,14 +1,17 @@
 package handler
 
 import (
+	"context"
 	"errors"
 	"log"
 	"strings"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/dipa/project-hub/api/internal/config"
+	"github.com/dipa/project-hub/api/internal/middleware"
 )
 
 type Handler struct {
@@ -17,7 +20,21 @@ type Handler struct {
 }
 
 func New(db *pgxpool.Pool, cfg config.Config) *Handler {
-	return &Handler{db: db, cfg: cfg}
+	h := &Handler{db: db, cfg: cfg}
+	middleware.LookupUser = h.lookupSessionUser
+	return h
+}
+
+// lookupSessionUser dipakai middleware Auth di setiap request (status aktif, role terbaru,
+// dan waktu ganti password terakhir). Satu query ringan lewat primary key.
+func (h *Handler) lookupSessionUser(ctx context.Context, uid int64) (middleware.SessionUser, bool, error) {
+	var u middleware.SessionUser
+	err := h.db.QueryRow(ctx, `SELECT role, disabled_at IS NOT NULL, session_version FROM users WHERE id = $1`, uid).
+		Scan(&u.Role, &u.Disabled, &u.SessionVersion)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return u, false, nil
+	}
+	return u, err == nil, err
 }
 
 func (h *Handler) Health(c *fiber.Ctx) error {

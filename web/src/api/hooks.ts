@@ -4,7 +4,7 @@ import type {
   Attachment,
   AIRunRow, AIRunStats, ServiceProject,
   GlobalHit, MomDraft, MomHit, ServiceAdmin, Profile, ProfileInput, ActionItem, DocLink, HistoryDecision, ItemPatch, LLMSettings, LLMSettingsInput, Lookups, Member, MemberInput, MomAnalysis, NewItem, MomDetail, MomInput, MomSummary, ProjectDetail, ProjectInput, AdminOverview, AdminUser,
-  ProjectListResponse, User,
+  ProjectListResponse, User, AdminUserInput,
 } from './types'
 
 export function useMe() {
@@ -302,9 +302,12 @@ export function useDeleteAvatar() {
 }
 
 export function useChangePassword() {
+  const qc = useQueryClient()
   return useMutation({
     mutationFn: (body: { currentPassword: string; newPassword: string }) =>
       api<void>('/me/password', { method: 'PUT', body: JSON.stringify(body) }),
+    // mustChangePassword hilang setelah ganti password
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['me'] }),
   })
 }
 
@@ -318,6 +321,33 @@ export function useAdminUsers() {
     queryFn: () => api<{ users: AdminUser[] }>('/admin/users'),
     select: (d) => d.users,
   })
+}
+
+/** Tambah/ubah/reset user: daftar user & ringkasan admin ikut di-refresh. */
+function useAdminUserMutation<V, R>(fn: (v: V) => Promise<R>) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin'] })
+      qc.invalidateQueries({ queryKey: ['users'] })
+    },
+  })
+}
+
+export function useCreateUser() {
+  return useAdminUserMutation((body: Required<Pick<AdminUserInput, 'name' | 'email' | 'role'>>) =>
+    api<{ user: AdminUser; tempPassword: string }>('/admin/users', { method: 'POST', body: JSON.stringify(body) }))
+}
+
+export function useUpdateUser() {
+  return useAdminUserMutation(({ id, ...body }: AdminUserInput & { id: string }) =>
+    api<{ user: AdminUser }>(`/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify(body) }))
+}
+
+export function useResetPassword() {
+  return useAdminUserMutation((id: string) =>
+    api<{ tempPassword: string }>(`/admin/users/${id}/reset-password`, { method: 'POST' }))
 }
 
 export function useAdminServices() {

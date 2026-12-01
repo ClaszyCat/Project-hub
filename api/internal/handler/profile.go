@@ -268,10 +268,14 @@ func (h *Handler) ChangePassword(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	if _, err := h.db.Exec(ctx, `UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1`, uid, string(newHash)); err != nil {
+	if _, err := h.db.Exec(ctx, `
+		UPDATE users SET password_hash = $2, must_change_password = false, password_changed_at = now(),
+		       session_version = session_version + 1, updated_at = now()
+		WHERE id = $1`, uid, string(newHash)); err != nil {
 		return err
 	}
-	return c.SendStatus(fiber.StatusNoContent)
+	// Sesi lain (perangkat lain) ikut putus; sesi ini diperbarui supaya tetap login.
+	return h.issueSession(c, uid)
 }
 
 func contains(xs []string, s string) bool {

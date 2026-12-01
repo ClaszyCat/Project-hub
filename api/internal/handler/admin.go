@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
@@ -45,8 +46,11 @@ type AdminActivity struct {
 
 type AdminUser struct {
 	User
-	Projects []AdminUserProject `json:"projects"`
-	Created  time.Time          `json:"createdAt"`
+	Projects   []AdminUserProject `json:"projects"`
+	Created    time.Time          `json:"createdAt"`
+	Active     bool               `json:"active"`
+	DisabledAt *time.Time         `json:"disabledAt"`
+	Self       bool               `json:"self"` // akun Admin yang sedang login
 }
 
 type AdminUserProject struct {
@@ -124,28 +128,44 @@ func (h *Handler) AdminListUsers(c *fiber.Ctx) error {
 	if !middleware.IsAdmin(c) {
 		return fiber.NewError(fiber.StatusForbidden, "Hanya Admin")
 	}
-	rows, err := h.db.Query(c.UserContext(), `
-		SELECT u.uid::text, u.name, u.email, u.role, u.created_at,
+	out, err := h.listAdminUsers(c.UserContext(), "")
+	if err != nil {
+		return err
+	}
+	me := middleware.UserID(c)
+	var meUID string
+	if err := h.db.QueryRow(c.UserContext(), `SELECT uid::text FROM users WHERE id = $1`, me).Scan(&meUID); err != nil {
+		return err
+	}
+	for i := range out {
+		out[i].Self = out[i].ID == meUID
+	}
+	return c.JSON(fiber.Map{"users": out})
+}
+
+// listAdminUsers: semua user (uid kosong) atau satu user. Aktif dulu, lalu Admin, PM, Staf.
+func (h *Handler) listAdminUsers(ctx context.Context, uid string) ([]AdminUser, error) {
+	rows, err := h.db.Query(ctx, `
+		SELECT u.uid::text, u.name, u.email, u.role, u.created_at, u.disabled_at, u.must_change_password,
 		       COALESCE((SELECT jsonb_agg(jsonb_build_object('id', p.uid::text, 'name', p.name, 'role', m.role) ORDER BY p.name)
 		                 FROM project_members m JOIN projects p ON p.id = m.project_id
 		                 WHERE m.user_id = u.id), '[]'::jsonb)
 		FROM users u
-		ORDER BY CASE u.role WHEN 'admin' THEN 0 WHEN 'pm' THEN 1 ELSE 2 END, u.name`)
+		WHERE $1 = '' OR u.uid::text = $1
+		ORDER BY u.disabled_at IS NOT NULL, CASE u.role WHEN 'admin' THEN 0 WHEN 'pm' THEN 1 ELSE 2 END, u.name`, uid)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer rows.Close()
 	out := []AdminUser{}
 	for rows.Next() {
 		var u AdminUser
-		if err := rows.Scan(&u.ID, &u.Name, &u.Email, &u.Role, &u.Created, &u.Projects); err != nil {
-			return err
+		if err := rows.Scan(&u.ID, &u.Name, &u.Email, &u.Role, &u.Created, &u.DisabledAt, &u.MustChangePassword, &u.Projects); err != nil {
+			return nil, err
 		}
 		u.Initials = initials(u.Name)
+		u.Active = u.DisabledAt == nil
 		out = append(out, u)
 	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	return c.JSON(fiber.Map{"users": out})
+	return out, rows.Err()
 }

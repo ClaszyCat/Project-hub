@@ -13,6 +13,8 @@ export interface User {
   role: Role
   initials: string
   avatarUrl?: string | null
+  /** Password sementara dari Admin: wajib diganti sebelum memakai app */
+  mustChangePassword?: boolean
 }
 
 export interface ProjectSummary {
@@ -336,6 +338,18 @@ export interface AdminActivity {
 export interface AdminUser extends User {
   projects: { id: string; name: string; role: ProjectRole }[]
   createdAt: string
+  active: boolean
+  disabledAt: string | null
+  /** Akun Admin yang sedang login */
+  self: boolean
+}
+
+/** Body POST /admin/users dan PATCH /admin/users/:id (PATCH: semua opsional) */
+export interface AdminUserInput {
+  name?: string
+  email?: string
+  role?: Role
+  active?: boolean
 }
 
 /** GET /admin/services */

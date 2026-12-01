@@ -200,7 +200,8 @@ export type ItemStatus = 'suggested' | 'approved' | 'verified' | 'rejected'
 
 export interface MomItem {
   id: string
-  type: 'decision' | 'reference'
+  /** task = saran Scope of Work dari AI */
+  type: 'decision' | 'reference' | 'task'
   title: string
   reason: string
   url: string
@@ -210,6 +211,10 @@ export interface MomItem {
   supersedes: string | null
   verifiedBy: string | null
   verifiedAt: string | null
+  /** Hanya task: PIC (anggota proyek, atau nama tamu kalau assigneeId kosong) dan tenggat */
+  assigneeId?: string | null
+  assigneeName?: string
+  dueDate?: string | null
 }
 
 export interface AIRunInfo {
@@ -229,6 +234,9 @@ export interface PastDecisionOption {
 
 /** GET /moms/:id/analysis, POST /moms/:id/analyze, /items, /publish, PATCH /mom-items/:id */
 export interface MomAnalysis {
+  /** Saran judul dari analisis terakhir ("" kalau belum ada) */
+  suggestedTitle: string
+  extracted: ExtractedInfo
   items: MomItem[]
   warnings: AIWarning[]
   lastRun: AIRunInfo | null
@@ -446,16 +454,11 @@ export interface MomHit {
   snippet: string
 }
 
-/** POST /projects/:id/mom-draft — draf template MoM dari transkrip Fathom (tidak disimpan) */
-export interface MomDraft {
-  title: string
-  /** YYYY-MM-DD, kosong kalau tidak terbaca dari transkrip */
+/** Data yang dibaca langsung dari transkrip (tanpa AI), bagian dari MomAnalysis */
+export interface ExtractedInfo {
+  /** YYYY-MM-DD, kosong kalau tidak terbaca */
   meetingDate: string
   fathomUrl: string
-  /** userId null = bukan anggota proyek */
+  /** userId null = bukan anggota proyek (peserta tamu) */
   participants: { userId: string | null; name: string }[]
-  /** assigneeId null = nama dari AI tidak cocok dengan anggota */
-  scopeOfWork: { assigneeId: string | null; assigneeName: string; task: string; dueDate: string | null }[]
-  notes: string[]
-  model: string
 }

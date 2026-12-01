@@ -120,3 +120,10 @@ export function bulletsToDoc(points: string[]) {
       : [],
   }
 }
+
+/** Tambahkan bullet list di akhir dokumen Tiptap (dokumen lama tidak diubah). */
+export function appendBullets<T extends { type: string; content?: unknown[] }>(doc: T, points: string[]): T {
+  if (!points.length) return doc
+  const list = (bulletsToDoc(points).content ?? [])[0]
+  return { ...doc, content: [...(doc.content ?? []), list] }
+}

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { useAttachments, useDraftMom, useMom, useProject, useSaveMom } from '../../api/hooks'
-import type { MomDetail, MomDraft, MomInput, ProjectDetail, RichDoc, SowRow } from '../../api/types'
+import { useAnalyzeMom, useAttachments, useMom, useProject, usePublishMom, useSaveMom } from '../../api/hooks'
+import { api } from '../../api/client'
+import type { MomDetail, MomInput, ProjectDetail, RichDoc, SowRow } from '../../api/types'
 import { fieldClass } from '../../components/Modal'
 import { Button, Card, ErrorBox, Pill, SectionLabel, Spinner } from '../../components/ui'
 import { IconExt, IconPlus, IconSend, IconSpark, IconVideo, IconX, LinkIcon } from '../../components/icons'
-import AIPanel from '../../components/AIPanel'
+import SuggestionPanel, { type AppliedSuggestions } from '../../components/SuggestionPanel'
 import { longDate, momStatusLabel, momStatusTone, timeAgo, todayYMD } from '../../lib/format'
 import Placeholder from '../Placeholder'
 import RichEditor, { EMPTY_DOC, RichView } from '../../components/RichEditor'
@@ -13,8 +14,7 @@ import MemberMultiSelect from '../../components/MemberMultiSelect'
 import PhotoAttachments from '../../components/PhotoAttachments'
 import ShareMomModal from '../../components/ShareMomModal'
 import Dropdown from '../../components/Dropdown'
-import { useDialog } from '../../components/ConfirmDialog'
-import { buildShareText, bulletsToDoc, docToText } from '../../lib/momShare'
+import { appendBullets, buildShareText, docToText } from '../../lib/momShare'
 
 export type MomVariant = 'page' | 'peek'
 
@@ -114,12 +114,13 @@ function MomForm({
   const peek = variant === 'peek'
   const navigate = useNavigate()
   const save = useSaveMom(String(project.id), mom ? String(mom.id) : undefined)
-  const draft = useDraftMom(String(project.id))
-  const dialog = useDialog()
+  const analyze = useAnalyzeMom(mom?.id ?? '', String(project.id))
+  const publish = usePublishMom(mom?.id ?? '', String(project.id))
+  const [analyzing, setAnalyzing] = useState(false)
+  const [analyzeError, setAnalyzeError] = useState<string>()
   const { data: files } = useAttachments(mom?.id)
-  const [saved, setSaved] = useState(false)
   const [sharing, setSharing] = useState(false)
-  const [draftInfo, setDraftInfo] = useState<string | null>(null)
+  const [appliedInfo, setAppliedInfo] = useState<string | null>(null)
 
   const [title, setTitle] = useState(mom?.title ?? '')
   const [meetingDate, setMeetingDate] = useState(mom?.meetingDate ?? todayYMD())
@@ -148,78 +149,113 @@ function MomForm({
   const [savedSnapshot, setSavedSnapshot] = useState(() => (mom ? JSON.stringify(body) : ''))
   const dirty = JSON.stringify(body) !== savedSnapshot
 
-  const doSave = () => {
-    const snapshot = JSON.stringify(body)
-    save.mutate(body, {
-      onSuccess: (r) => {
-        setSaved(true)
-        setSavedSnapshot(snapshot)
-        onVersion(undefined)
-        // MoM baru dibuat di halaman penuh, lanjut di halaman penuh MoM itu.
-        if (!mom) navigate(`/proyek/${project.id}/mom/${r.id}/penuh`, { replace: true })
-      },
-    })
+  // Simpan isi form (draf: timpa versi; terbit: versi baru). Mengembalikan id MoM.
+  const persist = async (b: MomInput = body): Promise<string> => {
+    const snapshot = JSON.stringify(b)
+    const r = await save.mutateAsync(b)
+    setSavedSnapshot(snapshot)
+    return r.id
+  }
+
+  const willVersion = mom?.status === 'published'
+  const [published, setPublished] = useState(false)
+
+  // Tombol Simpan: simpan isi form lalu terbitkan. Saran AI yang tidak dipilih ditolak otomatis,
+  // keputusan & link yang dipilih masuk Decision History, Scope of Work jadi action item.
+  const doSave = async () => {
+    setPublished(false)
+    try {
+      const id = await persist()
+      if (mom) await publish.mutateAsync(undefined)
+      else await api(`/moms/${id}/publish`, { method: 'POST' })
+      setPublished(true)
+      onVersion(undefined)
+      // MoM baru: lanjut di halaman MoM itu.
+      if (!mom) navigate(`/proyek/${project.id}/mom/${id}/penuh`, { replace: true })
+    } catch {
+      // pesan error tampil dari state save/publish
+    }
   }
   const submit = (e: FormEvent) => {
     e.preventDefault()
     doSave()
   }
 
-  const willVersion = mom?.status === 'published'
-
-  // Autosave ala Notion: hanya MoM yang sudah ada dan belum terbit.
-  // MoM terbit tetap simpan manual, karena setiap simpan = versi baru.
+  // Draf tersimpan otomatis (tanpa tombol) supaya pekerjaan tidak hilang. MoM terbit tidak di-autosave
+  // karena setiap simpan = versi baru.
   const autosave = !!mom && !willVersion
-  const doSaveRef = useRef(doSave)
-  doSaveRef.current = doSave
+  const persistRef = useRef(persist)
+  persistRef.current = persist
   const bodyKey = JSON.stringify(body)
   useEffect(() => {
-    if (!autosave || !dirty || save.isPending || !title.trim()) return
-    const t = setTimeout(() => doSaveRef.current(), 1200)
+    if (!autosave || !dirty || save.isPending || analyzing || !title.trim()) return
+    const t = setTimeout(() => { persistRef.current().catch(() => undefined) }, 1200)
     return () => clearTimeout(t)
-  }, [autosave, dirty, save.isPending, title, bodyKey])
+  }, [autosave, dirty, save.isPending, analyzing, title, bodyKey])
 
-  const hasContent = !!title.trim() || sow.some((r) => r.task.trim())
   const transcriptOk = transcript.trim().length >= 40
+  const hasNote = !!noteDoc.content?.length
+  const canAnalyze = (transcriptOk || hasNote) && !analyzing && !save.isPending
+  const analyzeHint = !transcriptOk && !hasNote ? 'Tempel transkrip Fathom dulu' : undefined
 
-  const makeDraft = async () => {
-    if (hasContent && !(await dialog.confirm({
-      title: 'Susun ulang template?',
-      message: 'Judul, peserta, dan Scope of Work di form akan diganti hasil AI. Catatan dan file tidak berubah.',
-      confirmLabel: 'Susun ulang',
-      tone: 'warn',
-    }))) return
-    setDraftInfo(null)
-    draft.mutate(transcript, {
-      onSuccess: (d: MomDraft) => {
-        if (d.title) setTitle(d.title)
-        if (d.meetingDate) setMeetingDate(d.meetingDate)
-        if (d.fathomUrl && !fathomUrl.trim()) setFathomUrl(d.fathomUrl)
-        if (d.participants.length) {
-          setParticipants(d.participants.flatMap((p) => (p.userId ? [p.userId] : [])))
-          setGuests(d.participants.flatMap((p) => (p.userId ? [] : [p.name])))
-        }
-        setSow(d.scopeOfWork.length
-          ? d.scopeOfWork.map((r) => ({ assigneeId: r.assigneeId, assigneeName: r.assigneeName, task: r.task, dueDate: r.dueDate }))
-          : [emptySow()])
-        const noteEmpty = !noteDoc.content?.length
-        if (d.notes.length && noteEmpty) {
-          setNoteDoc(bulletsToDoc(d.notes))
-          setNoteKey((k) => k + 1)
-        }
-        const unmatched = d.scopeOfWork.filter((r) => !r.assigneeId).length
-        const mock = d.model === 'mock'
-        setDraftInfo(
-          (mock && d.scopeOfWork.length === 0
-            ? 'Scope of Work tidak terisi: AI masih mode uji (mock) yang hanya bisa membaca bagian "Langkah Selanjutnya" dari ringkasan Fathom. Admin perlu menyambungkan LLM di Dashboard Admin → Koneksi AI supaya transkrip bisa dibaca. '
-            : '') +
-          `Template terisi${mock ? ' (mode uji, bukan LLM)' : ''}. Periksa dan koreksi sebelum disimpan.` +
-          (unmatched ? ` ${unmatched} PIC bukan anggota proyek, ditandai "tamu".` : '') +
-          (d.notes.length && !noteEmpty ? ' Catatan AI tidak dimasukkan karena Catatan sudah berisi.' : ''),
-        )
-      },
-    })
+  // Langkah 2: Analisis AI. Isi form disimpan dulu sebagai draf (tanpa tombol terpisah)
+  // karena hasil analisis disimpan per MoM.
+  const runAnalysis = async () => {
+    setAnalyzeError(undefined)
+    setAppliedInfo(null)
+    setAnalyzing(true)
+    try {
+      const fallbackTitle = title.trim() || `MoM ${meetingDate}`
+      if (!title.trim()) setTitle(fallbackTitle)
+      const id = await persist({ ...body, title: fallbackTitle })
+      if (!mom) {
+        // MoM baru: analisis lalu pindah ke halaman MoM itu; saran dibaca di sana.
+        await api(`/moms/${id}/analyze`, { method: 'POST' })
+        navigate(`/proyek/${project.id}/mom/${id}/penuh`, { replace: true })
+        return
+      }
+      await analyze.mutateAsync()
+    } catch (e) {
+      setAnalyzeError(e instanceof Error ? e.message : 'Analisis gagal')
+    } finally {
+      setAnalyzing(false)
+    }
   }
+
+  // Langkah 3 ke 4: saran yang dicentang masuk ke form; PM mengedit di form lalu Simpan.
+  const applySuggestions = ({ title: t, tasks, decisions, links: picked, analysis }: AppliedSuggestions) => {
+    if (t) setTitle(t)
+    const ex = analysis.extracted
+    if (ex.meetingDate) setMeetingDate(ex.meetingDate)
+    if (ex.fathomUrl && !fathomUrl.trim()) setFathomUrl(ex.fathomUrl)
+    if (ex.participants.length) {
+      setParticipants(ex.participants.flatMap((x) => (x.userId ? [x.userId] : [])))
+      setGuests(ex.participants.flatMap((x) => (x.userId ? [] : [x.name])))
+    }
+    if (tasks.length) {
+      setSow((rows) => [
+        ...rows.filter((r) => r.task.trim() || r.assigneeId || r.assigneeName.trim()),
+        ...tasks.map((x) => ({ assigneeId: x.assigneeId ?? null, assigneeName: x.assigneeName ?? '', task: x.title, dueDate: x.dueDate ?? null })),
+      ])
+    }
+    if (decisions.length) {
+      setNoteDoc((d) => appendBullets(d, decisions.map((x) => (x.reason ? `${x.title}. Alasan: ${x.reason}` : x.title))))
+      setNoteKey((k) => k + 1)
+    }
+    if (picked.length) {
+      setLinks((ls) => [
+        ...ls,
+        ...picked.filter((x) => !ls.some((l) => l.url === x.url)).map((x) => ({ label: x.title === x.url ? '' : x.title, url: x.url })),
+      ])
+    }
+    const parts = [t && 'judul', tasks.length && `${tasks.length} task`, decisions.length && `${decisions.length} keputusan`, picked.length && `${picked.length} link`].filter(Boolean)
+    setAppliedInfo(`${parts.join(', ')} masuk ke MoM. Edit seperlunya, lalu klik Simpan.`)
+  }
+
+  const suggestionPanel = (embedded: boolean) => (
+    <SuggestionPanel mom={mom} embedded={embedded} analyzing={analyzing} analyzeError={analyzeError}
+      onAnalyze={runAnalysis} canAnalyze={canAnalyze} analyzeHint={analyzeHint} onApply={applySuggestions} />
+  )
 
   const shareText = buildShareText({
     projectName: project.name, title, meetingDate, fathomUrl, links,
@@ -241,18 +277,16 @@ function MomForm({
               title={!title.trim() ? 'Isi judul dulu' : undefined}>
               <IconSend size={16} />Bagikan
             </Button>
-            {autosave ? (
-              <span className={`text-[13px] ${save.error ? 'text-bad' : 'text-ink3'}`} aria-live="polite">
-                {save.isPending ? 'Menyimpan…' : save.error ? 'Gagal menyimpan' : dirty ? 'Ada perubahan…' : 'Tersimpan otomatis'}
-              </span>
-            ) : (
-              <>
-                {saved && !dirty && !save.isPending && <span className="text-sm text-ok">Tersimpan</span>}
-                <Button type="submit" variant="dark" disabled={save.isPending}>
-                  {save.isPending ? 'Menyimpan…' : willVersion ? `Simpan sebagai v${mom.currentVersion + 1}` : 'Buat draf'}
-                </Button>
-              </>
-            )}
+            <span className={`text-[13px] ${save.error ? 'text-bad' : published && !dirty ? 'text-ok' : 'text-ink3'}`} aria-live="polite">
+              {save.isPending || publish.isPending ? 'Menyimpan…'
+                : save.error ? 'Gagal menyimpan'
+                : published && !dirty ? 'Tersimpan'
+                : autosave ? (dirty ? 'Ada perubahan…' : 'Draf tersimpan otomatis')
+                : ''}
+            </span>
+            <Button type="submit" variant="dark" disabled={save.isPending || publish.isPending || analyzing}>
+              {willVersion ? `Simpan sebagai v${mom.currentVersion + 1}` : 'Simpan'}
+            </Button>
           </div>
         }
       />
@@ -263,7 +297,7 @@ function MomForm({
           tetap bisa dibuka.
         </div>
       )}
-      {save.error && <div className="mb-[18px]"><ErrorBox message={save.error.message} /></div>}
+      {(save.error ?? publish.error) && <div className="mb-[18px]"><ErrorBox message={(save.error ?? publish.error)!.message} /></div>}
 
       <div className={peek ? 'flex flex-col gap-[18px]' : 'grid grid-cols-1 items-start gap-[22px] xl:grid-cols-[minmax(0,1fr)_400px]'}>
         <div className="flex min-w-0 flex-col gap-[18px]">
@@ -271,24 +305,22 @@ function MomForm({
           <Card className={peek ? 'px-4 py-5 sm:px-6' : 'px-4 py-5 sm:px-[30px] sm:py-6'}>
             <div className="mb-1 flex items-center gap-2 font-semibold"><IconVideo />Transkrip Fathom</div>
             <p className="mb-3 text-[13px] text-ink2">
-              Tempel transkrip atau ringkasan dari Fathom. AI menyusun judul, tanggal, peserta, dan Scope of Work, lalu
-              Anda tinggal mengoreksi.
+              Tempel transkrip atau ringkasan dari Fathom, lalu klik <b className="font-medium text-ink">Analisis dengan AI</b>.
+              Pilih saran yang dipakai di panel Saran AI, edit di form, lalu Simpan.
             </p>
             <textarea className={`${fieldClass} min-h-[120px] resize-y font-mono text-[12.5px]`} value={transcript}
               aria-label="Transkrip Fathom"
               placeholder={'Impromptu Google Meet Meeting - November 30\nVIEW RECORDING: https://fathom.video/share/…\n\n0:13 - Nama\n  …'}
               onChange={(e) => setTranscript(e.target.value)} />
             <div className="mt-3 flex flex-wrap items-center gap-3">
-              <Button type="button" variant="dark" onClick={makeDraft} disabled={!transcriptOk || draft.isPending}
-                title={!transcriptOk ? 'Tempel transkrip dulu' : undefined}>
-                <IconSpark size={17} />
-                {draft.isPending ? 'Menyusun template…' : hasContent ? 'Susun ulang template' : 'Buat template dengan AI'}
+              <Button type="button" variant="dark" onClick={runAnalysis} disabled={!canAnalyze} title={analyzeHint}>
+                <IconSpark size={17} />{analyzing ? 'Menganalisis…' : 'Analisis dengan AI'}
               </Button>
-              {draft.isPending && <span className="text-[12.5px] text-ink3">Bisa sampai 30 detik.</span>}
+              {analyzing && <span className="text-[12.5px] text-ink3">Bisa sampai 30 detik.</span>}
             </div>
-            {draft.error && <div className="mt-3"><ErrorBox message={draft.error.message} /></div>}
-            {draftInfo && !draft.isPending && (
-              <p className="mt-3 rounded-2xl bg-infobg px-4 py-2.5 text-[13px] text-info" aria-live="polite">{draftInfo}</p>
+            {analyzeError && <div className="mt-3"><ErrorBox message={analyzeError} /></div>}
+            {appliedInfo && (
+              <p className="mt-3 rounded-2xl bg-okbg px-4 py-2.5 text-[13px] text-ok" aria-live="polite">{appliedInfo}</p>
             )}
           </Card>
 
@@ -376,7 +408,7 @@ function MomForm({
               <PhotoAttachments momId={mom?.id} canUpload={project.canContribute} />
             </Labeled>
 
-            <Labeled label="Catatan" hint="opsional, informasi tambahan" last>
+            <Labeled label="Catatan" hint="keputusan yang dipilih masuk ke sini; boleh diedit" last>
               <RichEditor key={noteKey} value={noteDoc} onChange={setNoteDoc} minHeight={peek ? 120 : 160}
                 placeholder="Keputusan, alasan, atau info lain yang perlu diketahui tim…" />
             </Labeled>
@@ -384,16 +416,16 @@ function MomForm({
         </div>
 
         {peek ? (
-          <details className="group rounded-3xl border border-line bg-panel" open={mom?.status === 'review'}>
+          <details className="group rounded-3xl border border-line bg-panel" open>
             <summary className="flex cursor-pointer list-none items-center justify-between px-6 py-4 font-semibold">
-              Analisis AI & review
+              Saran AI
               <span className="text-[13px] font-normal text-ink3 group-open:hidden">Buka</span>
               <span className="hidden text-[13px] font-normal text-ink3 group-open:inline">Tutup</span>
             </summary>
-            <div className="border-t border-line p-3"><AIPanel mom={mom} dirty={dirty} embedded /></div>
+            <div className="border-t border-line p-3">{suggestionPanel(true)}</div>
           </details>
         ) : (
-          <AIPanel mom={mom} dirty={dirty} />
+          suggestionPanel(false)
         )}
       </div>
 

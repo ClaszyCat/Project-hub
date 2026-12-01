@@ -86,7 +86,6 @@ func main() {
 	api.Post("/moms/:id/items", auth, h.CreateMomItem)
 	api.Patch("/mom-items/:id", auth, h.PatchMomItem)
 	api.Post("/moms/:id/publish", auth, h.PublishMom)
-	api.Post("/projects/:id/mom-draft", auth, h.DraftMom)
 
 	// Admin
 	api.Get("/admin/overview", auth, h.AdminOverview)

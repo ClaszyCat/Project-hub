@@ -3,7 +3,7 @@ import { api, ApiError } from './client'
 import type {
   Attachment,
   AIRunRow, AIRunStats, ServiceProject,
-  GlobalHit, MomDraft, MomHit, ServiceAdmin, Profile, ProfileInput, ActionItem, DocLink, HistoryDecision, ItemPatch, LLMSettings, LLMSettingsInput, Lookups, Member, MemberInput, MomAnalysis, NewItem, MomDetail, MomInput, MomSummary, ProjectDetail, ProjectInput, AdminOverview, AdminUser,
+  GlobalHit, MomHit, ServiceAdmin, Profile, ProfileInput, ActionItem, DocLink, HistoryDecision, ItemPatch, LLMSettings, LLMSettingsInput, Lookups, Member, MemberInput, MomAnalysis, NewItem, MomDetail, MomInput, MomSummary, ProjectDetail, ProjectInput, AdminOverview, AdminUser,
   ProjectListResponse, User, AdminUserInput,
 } from './types'
 
@@ -133,13 +133,6 @@ export function useSaveMom(projectId: string, momId?: string) {
       qc.invalidateQueries({ queryKey: ['projects'] })
       qc.invalidateQueries({ queryKey: ['actions', projectId] })
     },
-  })
-}
-
-export function useDraftMom(projectId: string) {
-  return useMutation({
-    mutationFn: (transcript: string) =>
-      api<MomDraft>(`/projects/${projectId}/mom-draft`, { method: 'POST', body: JSON.stringify({ transcript }) }),
   })
 }
 

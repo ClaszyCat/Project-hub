@@ -10,7 +10,7 @@ import (
 )
 
 // PromptVersion disimpan di ai_runs supaya hasil antar versi prompt bisa dibandingkan.
-const PromptVersion = "v1"
+const PromptVersion = "v2" // v2: satu analisis = template (judul, Scope of Work) + keputusan + link
 
 type PastDecision struct {
 	ID       int64
@@ -31,6 +31,7 @@ type Input struct {
 	MomTitle     string
 	MeetingDate  string
 	Participants []string
+	Members      []string // anggota proyek, untuk ejaan PIC Scope of Work
 	ScopeOfWork  []SowTask
 	Note         string
 	Transcript   string
@@ -55,9 +56,11 @@ type Warning struct {
 }
 
 type Output struct {
-	Decisions  []Decision  `json:"decisions"`
-	References []Reference `json:"references"`
-	Warnings   []Warning   `json:"warnings"`
+	Title       string      `json:"title"`
+	ScopeOfWork []DraftTask `json:"scopeOfWork"`
+	Decisions   []Decision  `json:"decisions"`
+	References  []Reference `json:"references"`
+	Warnings    []Warning   `json:"warnings"`
 }
 
 // Analyze memanggil LLM. Kalau JSON tidak valid, coba ulang sekali dengan pesan koreksi.
@@ -124,6 +127,9 @@ func parse(raw string, past []PastDecision) (Output, error) {
 		pastIDs[p.ID] = true
 	}
 	clean := Output{Decisions: []Decision{}, References: []Reference{}, Warnings: []Warning{}}
+	// Template: judul & Scope of Work dibersihkan dengan aturan yang sama seperti draf
+	t := cleanDraft(Draft{Title: out.Title, ScopeOfWork: out.ScopeOfWork})
+	clean.Title, clean.ScopeOfWork = t.Title, t.ScopeOfWork
 	for _, d := range out.Decisions {
 		d.Title = strings.TrimSpace(d.Title)
 		d.Reason = strings.TrimSpace(d.Reason)
@@ -139,6 +145,10 @@ func parse(raw string, past []PastDecision) (Output, error) {
 		r.URL = strings.TrimSpace(r.URL)
 		r.Label = strings.TrimSpace(r.Label)
 		if !strings.HasPrefix(r.URL, "http://") && !strings.HasPrefix(r.URL, "https://") {
+			continue
+		}
+		// Rekaman Fathom sudah punya kolom sendiri, bukan file tambahan.
+		if strings.Contains(strings.ToLower(r.URL), "fathom.video") {
 			continue
 		}
 		if r.Label == "" {
@@ -166,6 +176,15 @@ var (
 // mockAnalyze: hasil buatan tanpa LLM, supaya alur review bisa dites tanpa API key.
 func mockAnalyze(in Input) Output {
 	out := Output{Decisions: []Decision{}, References: []Reference{}, Warnings: []Warning{}}
+	// Template dari ringkasan Fathom (bagian "Langkah Selanjutnya"), sama dengan draf mode uji.
+	d := mockDraft(DraftInput{Transcript: in.Transcript})
+	out.Title, out.ScopeOfWork = d.Title, d.ScopeOfWork
+	// Tanpa Note: poin utama ringkasan jadi kandidat keputusan
+	if strings.TrimSpace(in.Note) == "" {
+		for _, n := range d.Notes {
+			out.Decisions = append(out.Decisions, Decision{Title: n})
+		}
+	}
 	for _, s := range sentenceRe.Split(in.Note, -1) {
 		s = strings.TrimRight(strings.TrimSpace(urlRe.ReplaceAllString(s, "")), ".")
 		if len(s) < 12 {
@@ -178,7 +197,9 @@ func mockAnalyze(in Input) Output {
 		out.Decisions = append(out.Decisions, d)
 	}
 	for _, u := range urlRe.FindAllString(in.Note+" "+in.Transcript, -1) {
-		out.References = append(out.References, Reference{Label: u, URL: u})
+		if !strings.Contains(strings.ToLower(u), "fathom.video") {
+			out.References = append(out.References, Reference{Label: u, URL: u})
+		}
 	}
 	return out
 }

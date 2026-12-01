@@ -35,9 +35,9 @@ func (h *Handler) PatchMomItem(c *fiber.Ctx) error {
 	}
 	ctx := c.UserContext()
 	var momID, projectID int64
-	var itemType, status string
-	err = h.db.QueryRow(ctx, `SELECT mom_id, project_id, type, status FROM mom_items WHERE id = $1`, itemID).
-		Scan(&momID, &projectID, &itemType, &status)
+	var itemType, status, source string
+	err = h.db.QueryRow(ctx, `SELECT mom_id, project_id, type, status, source FROM mom_items WHERE id = $1`, itemID).
+		Scan(&momID, &projectID, &itemType, &status, &source)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return fiber.NewError(fiber.StatusNotFound, "Item tidak ditemukan")
 	}
@@ -51,7 +51,8 @@ func (h *Handler) PatchMomItem(c *fiber.Ctx) error {
 	if !ref.access.CanManage() {
 		return fiber.NewError(fiber.StatusForbidden, "Hanya PM proyek atau Admin yang bisa mereview item")
 	}
-	if itemType == "action" {
+	// Task saran AI boleh disetujui/ditolak di sini; action item dari Scope of Work diubah lewat form MoM.
+	if itemType == "action" && source != "ai" {
 		return fiber.NewError(fiber.StatusBadRequest, "Action item diubah lewat Scope of Work di MoM")
 	}
 	if status == "verified" {
@@ -188,17 +189,20 @@ func (h *Handler) PublishMom(c *fiber.Ctx) error {
 		if _, err := tx.Exec(ctx, `SELECT 1 FROM moms WHERE id = $1 FOR UPDATE`, momID); err != nil {
 			return err
 		}
-		var pending int
-		if err := tx.QueryRow(ctx,
-			`SELECT count(*) FROM mom_items WHERE mom_id = $1 AND status = 'suggested'`, momID).Scan(&pending); err != nil {
+		// Saran AI yang tidak dicentang dianggap ditolak saat Simpan (tidak perlu review satu per satu).
+		if _, err := tx.Exec(ctx, `
+			UPDATE mom_items SET status = 'rejected' WHERE mom_id = $1 AND source = 'ai' AND status = 'suggested'`, momID); err != nil {
 			return err
 		}
-		if pending > 0 {
-			return fiber.NewError(fiber.StatusConflict, "Masih ada item hasil AI yang belum direview. Setujui atau tolak dulu.")
+		// Saran task AI sudah dipindah ke Scope of Work oleh form; action item dibuat dari Scope of Work
+		// (syncSowItems), jadi item saran task tidak ikut diverifikasi.
+		if _, err := tx.Exec(ctx, `
+			UPDATE mom_items SET status = 'rejected' WHERE mom_id = $1 AND type = 'action' AND source = 'ai' AND status = 'approved'`, momID); err != nil {
+			return err
 		}
 		if _, err := tx.Exec(ctx, `
 			UPDATE mom_items SET status = 'verified', verified_by = $2, verified_at = now()
-			WHERE mom_id = $1 AND status = 'approved'`, momID, uid); err != nil {
+			WHERE mom_id = $1 AND status = 'approved' AND type IN ('decision', 'reference')`, momID, uid); err != nil {
 			return err
 		}
 		if err := syncSowItems(ctx, tx, momID, uid); err != nil {

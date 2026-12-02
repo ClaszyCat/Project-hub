@@ -10,9 +10,9 @@ import ProjectFormModal from '../../components/ProjectFormModal'
 
 // short = label di HP (semua tab muat satu baris tanpa scroll). Tab "soon" disembunyikan di HP.
 const TABS = [
-  { to: '', label: 'Overview', short: 'Ringkasan', end: true },
+  { to: '', label: 'Overview', short: 'Overview', end: true },
   { to: 'mom', label: 'Meeting Notes', short: 'MoM' },
-  { to: 'keputusan', label: 'Decision History', short: 'Keputusan' },
+  { to: 'keputusan', label: 'Decision History', short: 'Decision' },
   { to: 'handover', label: 'Handover', short: 'Handover', soon: true },
 ]
 

@@ -1,5 +1,5 @@
 # Shortcut perintah. Di Windows tanpa `make`, lihat padanan docker compose di README.
-.PHONY: up down logs ps tools seed seed-demo reset-db psql migration build-prod online online-url offline
+.PHONY: up down logs ps tools seed seed-demo reset-db psql migration build-prod online online-rebuild online-url offline
 
 up:
 	docker compose up --build
@@ -43,6 +43,11 @@ online:
 	docker compose down
 	docker compose -f docker-compose.online.yml up -d --build
 	@echo "Tunggu sebentar, lalu jalankan: make online-url"
+
+# Build ulang app tanpa cache lalu ganti container app saja (tunnel & alamat tetap)
+online-rebuild:
+	docker compose -f docker-compose.online.yml build --no-cache app
+	docker compose -f docker-compose.online.yml up -d --no-deps app
 
 online-url:
 	@docker compose -f docker-compose.online.yml logs tunnel 2>&1 | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1

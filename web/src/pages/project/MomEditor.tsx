@@ -13,6 +13,7 @@ import RichEditor, { EMPTY_DOC, RichView } from '../../components/RichEditor'
 import MemberMultiSelect from '../../components/MemberMultiSelect'
 import PhotoAttachments from '../../components/PhotoAttachments'
 import ShareMomModal from '../../components/ShareMomModal'
+import AutoTextarea from '../../components/AutoTextarea'
 import { appendBullets, buildShareText, docToText } from '../../lib/momShare'
 
 export type MomVariant = 'page' | 'peek'
@@ -93,7 +94,14 @@ function MomForm({
     mom?.participants.map((p) => p.userId) ?? project.members.map((m) => m.id),
   )
   const [guests, setGuests] = useState<string[]>(mom?.guests ?? [])
-  const [sow, setSow] = useState<SowRow[]>(mom?.scopeOfWork.length ? mom.scopeOfWork : [emptySow()])
+  const [sow, setSow] = useState<SowRow[]>(() => {
+    const rows = mom?.scopeOfWork.length ? mom.scopeOfWork : [emptySow()]
+    return rows.map((r) => {
+      if (r.assigneeId || !r.assigneeName.trim()) return r
+      const m = project.members.find((x) => x.name.toLowerCase() === r.assigneeName.trim().toLowerCase())
+      return m ? { ...r, assigneeId: m.id, assigneeName: m.name } : r
+    })
+  })
   const [noteDoc, setNoteDoc] = useState<RichDoc>(mom?.noteDoc ?? EMPTY_DOC)
   const [fathomUrl, setFathomUrl] = useState(mom?.fathomUrl ?? '')
   const [transcript, setTranscript] = useState(mom?.transcript ?? '')
@@ -307,32 +315,37 @@ function MomForm({
                 const letter = LETTERS[i] ?? String(i + 1)
                 const guest = !r.assigneeId && !!r.assigneeName.trim()
                 return (
-                  <div key={i} className="mb-2 grid grid-cols-[18px_minmax(0,1fr)_minmax(0,1fr)_40px] items-center gap-2 rounded-2xl border border-line p-2 md:grid-cols-[18px_minmax(120px,170px)_1fr_minmax(130px,150px)_40px] md:rounded-none md:border-0 md:p-0">
-                    <span className="text-[13px] text-ink3" aria-hidden>{letter}.</span>
-                    <div className="relative">
-                      <input className={`${fieldClass} ${guest ? 'pr-12' : ''}`} list="pic-options"
-                        value={r.assigneeId ? picName(r, project.members) : r.assigneeName}
-                        placeholder="PIC" aria-label={`PIC task ${letter}`}
-                        onChange={(e) => {
-                          const name = e.target.value
-                          const m = project.members.find((x) => x.name.toLowerCase() === name.trim().toLowerCase())
-                          setSowRow(i, m ? { assigneeId: m.id, assigneeName: m.name } : { assigneeId: null, assigneeName: name })
-                        }} />
-                      {guest && (
-                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-ink3"
-                          title="Bukan anggota proyek">tamu</span>
-                      )}
+                  <div key={i} className="mb-2.5 rounded-2xl border border-line p-3 md:mb-2 md:grid md:grid-cols-[18px_minmax(120px,170px)_1fr_minmax(140px,160px)_40px] md:items-start md:gap-2 md:rounded-none md:border-0 md:p-0">
+                    {/* HP: nomor + tombol hapus di baris atas kartu */}
+                    <div className="mb-2 flex items-center justify-between md:contents">
+                      <span className="text-[13px] font-medium text-ink3 md:order-1 md:pt-[11px]" aria-hidden>{letter}.</span>
+                      <button type="button" aria-label={`Hapus task ${letter}`}
+                        className="grid h-9 w-9 place-items-center rounded-full text-xl text-ink3 hover:bg-soft hover:text-bad md:order-5 md:h-10 md:w-10"
+                        onClick={() => setSow((rows) => rows.filter((_, j) => j !== i))}>×</button>
                     </div>
-                    <input className={`${fieldClass} order-last col-span-4 md:order-none md:col-span-1`} value={r.task}
-                      placeholder="Task" aria-label={`Task ${letter}`}
+                    <AutoTextarea className={`${fieldClass} mb-2 block leading-snug md:order-3 md:mb-0`}
+                      value={r.task} placeholder="Task" aria-label={`Task ${letter}`}
                       onChange={(e) => setSowRow(i, { task: e.target.value })} />
-                    <input type="date" aria-label={`Tenggat task ${letter}`}
-                      className={`${fieldClass} ${r.task && !r.dueDate ? 'border-warn' : ''}`}
-                      title={r.task && !r.dueDate ? 'Task belum punya tenggat' : undefined}
-                      value={r.dueDate ?? ''} onChange={(e) => setSowRow(i, { dueDate: e.target.value || null })} />
-                    <button type="button" aria-label={`Hapus task ${letter}`}
-                      className="grid h-10 w-10 place-items-center rounded-full text-xl text-ink3 hover:bg-soft hover:text-bad"
-                      onClick={() => setSow((rows) => rows.filter((_, j) => j !== i))}>×</button>
+                    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2 md:contents">
+                      <div className="relative min-w-0 md:order-2">
+                        <input className={`${fieldClass} ${guest ? 'pr-14' : ''}`} list="pic-options"
+                          value={r.assigneeId ? picName(r, project.members) : r.assigneeName}
+                          placeholder="PIC" aria-label={`PIC task ${letter}`}
+                          onChange={(e) => {
+                            const name = e.target.value
+                            const m = project.members.find((x) => x.name.toLowerCase() === name.trim().toLowerCase())
+                            setSowRow(i, m ? { assigneeId: m.id, assigneeName: m.name } : { assigneeId: null, assigneeName: name })
+                          }} />
+                        {guest && (
+                          <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full bg-soft px-1.5 py-0.5 text-[10.5px] text-ink3"
+                            title="Bukan anggota proyek">tamu</span>
+                        )}
+                      </div>
+                      <input type="date" aria-label={`Tenggat task ${letter}`}
+                        className={`${fieldClass} min-w-0 md:order-4 ${r.task && !r.dueDate ? 'border-warn' : ''}`}
+                        title={r.task && !r.dueDate ? 'Task belum punya tenggat' : undefined}
+                        value={r.dueDate ?? ''} onChange={(e) => setSowRow(i, { dueDate: e.target.value || null })} />
+                    </div>
                   </div>
                 )
               })}

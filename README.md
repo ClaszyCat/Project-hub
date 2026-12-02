@@ -51,6 +51,7 @@ Supaya tim bisa membuka Project Hub dari luar selama laptop menyala:
 ```bash
 make online        # matikan mode dev, build FE+BE produksi, nyalakan tunnel
 make online-url    # tampilkan alamat https://....trycloudflare.com untuk dibagikan
+make online-rebuild # setelah ubah kode: build ulang app tanpa cache (alamat tunnel tetap)
 make offline       # matikan
 ```
 

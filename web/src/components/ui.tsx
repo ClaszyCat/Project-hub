@@ -36,8 +36,8 @@ export const Button = forwardRef<HTMLButtonElement, BtnProps>(function Button({ 
   return <button ref={ref} className={`${buttonClass(variant, size)} ${className}`} {...rest} />
 })
 
-export function Card({ className = '', children }: { className?: string; children: ReactNode }) {
-  return <div className={`rounded-3xl border border-line bg-panel ${className}`}>{children}</div>
+export function Card({ className = '', children, id }: { className?: string; children: ReactNode; id?: string }) {
+  return <div id={id} className={`rounded-3xl border border-line bg-panel ${className}`}>{children}</div>
 }
 
 export function SectionLabel({ children, right }: { children: ReactNode; right?: ReactNode }) {

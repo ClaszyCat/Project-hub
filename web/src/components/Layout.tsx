@@ -8,6 +8,7 @@ import { ADMIN_MENU } from '../lib/adminMenu'
 import CommandPalette from './CommandPalette'
 import { IconArrow, IconBell, IconBook, IconFolder, IconLogout, IconMoon, IconSearch, IconShield, IconSun, IconX } from './icons'
 import { Pill } from './ui'
+import { lockScroll } from '../lib/scrollLock'
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
   `flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-[15px] ${
@@ -34,11 +35,10 @@ export default function Layout() {
     drawerRef.current?.querySelector<HTMLElement>('a,button')?.focus()
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setNavOpen(false)
     window.addEventListener('keydown', onKey)
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
+    const unlock = lockScroll()
     return () => {
       window.removeEventListener('keydown', onKey)
-      document.body.style.overflow = prev
+      unlock()
       menuBtn.current?.focus()
     }
   }, [navOpen])

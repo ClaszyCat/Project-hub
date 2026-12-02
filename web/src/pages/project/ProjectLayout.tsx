@@ -52,9 +52,12 @@ export default function ProjectLayout() {
               {/* Masukan #5: Buat MoM jadi aksi utama untuk PM/Admin */}
               <Link to="mom/baru" className={`${buttonClass('dark')} w-full justify-center sm:w-auto`}><IconPlus />Buat MoM</Link>
             </>
-          ) : p.myRole ? (
-            <Pill><IconUsers size={14} />Anda anggota proyek ini</Pill>
-          ) : null}
+          ) : (
+            <Link to={`/proyek/${p.id}#anggota`} className={`${buttonClass()} justify-center`} title="Lihat anggota proyek">
+              <IconUsers />{p.members.length} anggota
+              {p.myRole && <span className="text-ink3">· termasuk Anda</span>}
+            </Link>
+          )}
         </div>
       </div>
 

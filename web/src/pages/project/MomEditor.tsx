@@ -465,7 +465,7 @@ function MomView({
         <Button type="button" onClick={() => setSharing(true)}><IconSend size={16} />Bagikan</Button>
       } />
       <ShareMomModal open={sharing} onClose={() => setSharing(false)} text={shareText} />
-      <Card className="px-[30px] py-7">
+      <Card className="min-w-0 px-5 py-6 sm:px-[30px] sm:py-7">
         <div className="mb-6 flex flex-wrap gap-x-8 gap-y-2 text-sm">
           <span><span className="text-ink3">Tanggal</span> {longDate(mom.meetingDate)}</span>
           <span><span className="text-ink3">Peserta</span> {people.join(', ') || '—'}</span>
@@ -475,11 +475,19 @@ function MomView({
         {mom.scopeOfWork.length === 0 && <p className="mb-6 text-sm text-ink3">Tidak ada task.</p>}
         <div className="mb-6">
           {mom.scopeOfWork.map((r, i) => (
-            <div key={i} className="flex gap-4 border-b border-line py-2.5 text-sm last:border-0">
+            // HP: huruf di kiri, task di atas lalu "PIC · tenggat" di bawahnya. Desktop: satu baris berkolom.
+            <div key={i} className="flex gap-3 border-b border-line py-3 text-sm last:border-0 sm:gap-4 sm:py-2.5">
               <span className="w-5 shrink-0 text-ink3">{LETTERS[i] ?? i + 1}.</span>
-              <span className="w-36 shrink-0 font-medium">{picName(r, project.members)}</span>
-              <span className="flex-1">{r.task}</span>
-              <span className={r.dueDate ? 'text-ink2' : 'text-warn'}>{r.dueDate ? longDate(r.dueDate) : 'Tanpa tenggat'}</span>
+              <div className="min-w-0 flex-1 sm:flex sm:gap-4">
+                <span className="hidden w-36 shrink-0 font-medium sm:block">{picName(r, project.members)}</span>
+                <span className="block min-w-0 break-words leading-snug sm:flex-1">{r.task}</span>
+                <span className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[12.5px] sm:hidden">
+                  <span className="font-medium text-ink">{picName(r, project.members)}</span>
+                  <span className="text-ink3">·</span>
+                  <span className={r.dueDate ? 'text-ink2' : 'text-warn'}>{r.dueDate ? longDate(r.dueDate) : 'Tanpa tenggat'}</span>
+                </span>
+              </div>
+              <span className={`hidden shrink-0 sm:block ${r.dueDate ? 'text-ink2' : 'text-warn'}`}>{r.dueDate ? longDate(r.dueDate) : 'Tanpa tenggat'}</span>
             </div>
           ))}
         </div>

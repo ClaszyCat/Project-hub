@@ -8,11 +8,12 @@ import { statusLabel, statusTone } from '../../lib/format'
 import MembersModal from '../../components/MembersModal'
 import ProjectFormModal from '../../components/ProjectFormModal'
 
+// short = label di HP (semua tab muat satu baris tanpa scroll). Tab "soon" disembunyikan di HP.
 const TABS = [
-  { to: '', label: 'Overview', end: true },
-  { to: 'mom', label: 'Meeting Notes' },
-  { to: 'keputusan', label: 'Decision History' },
-  { to: 'handover', label: 'Handover', soon: true },
+  { to: '', label: 'Overview', short: 'Ringkasan', end: true },
+  { to: 'mom', label: 'Meeting Notes', short: 'MoM' },
+  { to: 'keputusan', label: 'Decision History', short: 'Keputusan' },
+  { to: 'handover', label: 'Handover', short: 'Handover', soon: true },
 ]
 
 export default function ProjectLayout() {
@@ -61,26 +62,28 @@ export default function ProjectLayout() {
         </div>
       </div>
 
-      {/* Di layar sempit tab digulir menyamping, tidak turun baris */}
-      <div className="-mx-4 mb-6 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-      <div className="inline-flex gap-0.5 whitespace-nowrap rounded-full bg-soft p-[5px]">
-        {TABS.map((t) => (
-          <NavLink
-            key={t.label}
-            to={t.to}
-            end={t.end}
-            className={({ isActive }) =>
-              `flex min-h-10 items-center gap-2 rounded-full px-4 py-2 text-[14px] sm:px-5 sm:text-[14.5px] ${
-                isActive ? 'bg-panel font-medium text-ink shadow-sm' : 'text-ink2'
-              }`
-            }
-          >
-            {t.label}
-            {t.soon && <Pill tone="info">Segera</Pill>}
-          </NavLink>
-        ))}
-      </div>
-      </div>
+      {/* HP: segmen selebar layar, label pendek, tanpa scroll. Desktop: pill dengan label lengkap. */}
+      <nav aria-label="Bagian proyek" className="mb-6">
+        <div className="flex w-full gap-0.5 rounded-full bg-soft p-[5px] sm:inline-flex sm:w-auto">
+          {TABS.map((t) => (
+            <NavLink
+              key={t.label}
+              to={t.to}
+              end={t.end}
+              title={t.label}
+              className={({ isActive }) =>
+                `min-h-10 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full px-3 py-2 text-[14px] sm:flex-none sm:px-5 sm:text-[14.5px] ${
+                  t.soon ? 'hidden sm:flex' : 'flex'
+                } ${isActive ? 'bg-panel font-medium text-ink shadow-sm' : 'text-ink2 hover:text-ink'}`
+              }
+            >
+              <span className="sm:hidden">{t.short}</span>
+              <span className="hidden sm:inline">{t.label}</span>
+              {t.soon && <Pill tone="info">Segera</Pill>}
+            </NavLink>
+          ))}
+        </div>
+      </nav>
 
       <Outlet />
 

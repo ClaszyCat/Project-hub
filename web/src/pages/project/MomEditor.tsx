@@ -43,7 +43,7 @@ function MomHeader({ mom, title, right, compact }: { mom?: MomDetail; title: str
     <div className="mb-5 flex flex-wrap items-end justify-between gap-x-5 gap-y-3">
       <div className="min-w-0">
         <h2 className={`flex flex-wrap items-center gap-3 font-semibold tracking-tight ${compact ? 'text-[22px]' : 'text-[28px]'}`}>
-          {title}
+          <span className="min-w-0 break-words [overflow-wrap:anywhere]">{title}</span>
           {mom ? (
             <Pill dot tone={momStatusTone[mom.status]}>{momStatusLabel[mom.status]}</Pill>
           ) : (

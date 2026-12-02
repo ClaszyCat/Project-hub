@@ -152,7 +152,7 @@ export default function SuggestionPanel({
                 {done.map((i) => (
                   <li key={i.id} className="flex items-start gap-1.5">
                     <span className="mt-0.5 text-ok"><IconCheck size={13} /></span>
-                    <span className="min-w-0">{i.title}{i.status === 'verified' && <span className="text-ink3"> · terverifikasi</span>}</span>
+                    <span className="min-w-0 break-words [overflow-wrap:anywhere]">{i.title}{i.status === 'verified' && <span className="text-ink3"> · terverifikasi</span>}</span>
                   </li>
                 ))}
               </ul>
@@ -165,13 +165,13 @@ export default function SuggestionPanel({
   )
 
   return (
-    <Card className={embedded ? 'overflow-hidden border-0' : 'sticky top-[84px] overflow-hidden'}>
+    <Card className={`min-w-0 ${embedded ? 'overflow-hidden border-0' : 'sticky top-[84px] overflow-hidden'}`}>
       <div className="flex items-center gap-2.5 border-b border-line px-6 py-5">
         <IconSpark /><b className="font-semibold">Saran AI</b>
         <span className="flex-1" />
         {hasSuggestions && !analyzing && <Pill>{nChecked} dipilih</Pill>}
       </div>
-      <div className={embedded ? 'px-5 py-[18px]' : 'max-h-[calc(100vh-300px)] overflow-auto px-5 py-[18px]'}>{body}</div>
+      <div className={`min-w-0 ${embedded ? 'px-5 py-[18px]' : 'max-h-[calc(100vh-300px)] overflow-y-auto overflow-x-hidden px-5 py-[18px]'}`}>{body}</div>
       {(hasSuggestions || run) && !analyzing && (
         <div className="border-t border-line px-6 py-4">
           {hasSuggestions && (
@@ -225,7 +225,7 @@ function Check({
   link?: string
 }) {
   return (
-    <label className={`mb-1.5 flex cursor-pointer items-start gap-3 rounded-[14px] border px-3.5 py-2.5 transition-colors ${
+    <label className={`mb-1.5 flex min-w-0 cursor-pointer items-start gap-3 rounded-[14px] border px-3.5 py-2.5 transition-colors ${
       checked ? 'border-ink2 bg-panel' : 'border-line bg-soft/40'
     }`}>
       <input type="checkbox" className="peer sr-only" checked={checked} onChange={onChange} />
@@ -233,7 +233,7 @@ function Check({
         checked ? 'border-ink bg-ink text-bg' : 'border-ink3'
       }`}>{checked && <IconCheck size={12} />}</span>
       <span className="min-w-0 flex-1">
-        <span className={`block text-[13.5px] ${checked ? 'font-medium text-ink' : 'text-ink2'}`}>{title}</span>
+        <span className={`block break-words text-[13.5px] [overflow-wrap:anywhere] ${checked ? 'font-medium text-ink' : 'text-ink2'}`}>{title}</span>
         {sub && (
           <span className={`mt-0.5 flex items-center gap-1 text-[12px] ${warn ? 'text-warn' : 'text-ink3'}`}>
             <span className="truncate">{sub}</span>

@@ -5,7 +5,7 @@ import { api } from '../../api/client'
 import type { MomDetail, MomInput, ProjectDetail, RichDoc, SowRow } from '../../api/types'
 import { fieldClass } from '../../components/Modal'
 import { Button, Card, ErrorBox, Pill, SectionLabel, Spinner } from '../../components/ui'
-import { IconExt, IconPlus, IconSend, IconSpark, IconVideo, IconX, LinkIcon } from '../../components/icons'
+import { IconExt, IconPlus, IconSend, IconVideo, IconX, LinkIcon } from '../../components/icons'
 import SuggestionPanel, { type AppliedSuggestions } from '../../components/SuggestionPanel'
 import { longDate, momStatusLabel, momStatusTone, timeAgo, todayYMD } from '../../lib/format'
 import Placeholder from '../Placeholder'
@@ -265,33 +265,26 @@ function MomForm({
 
       {(save.error ?? publish.error) && <div className="mb-[18px]"><ErrorBox message={(save.error ?? publish.error)!.message} /></div>}
 
-      <div className={peek ? 'flex flex-col gap-[18px]' : 'grid grid-cols-1 items-start gap-[22px] xl:grid-cols-[minmax(0,1fr)_400px]'}>
-        <div className="flex min-w-0 flex-col gap-[18px]">
-          {/* Langkah 1: PM menempel transkrip Fathom, AI menyusun template */}
-          <Card className={peek ? 'px-4 py-5 sm:px-6' : 'px-4 py-5 sm:px-[30px] sm:py-6'}>
+      <div className={peek ? 'flex flex-col gap-[18px]' : 'grid grid-cols-1 items-start gap-[18px] xl:grid-cols-[minmax(0,1fr)_400px] xl:gap-[22px]'}>
+        <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-[18px]">
+          {/* Langkah 1: PM menempel transkrip Fathom, lalu Analisis di panel Saran AI */}
+          <Card className={`order-1 min-w-0 ${peek ? 'px-4 py-5 sm:px-6' : 'px-4 py-5 sm:px-[30px] sm:py-6'}`}>
             <div className="mb-1 flex items-center gap-2 font-semibold"><IconVideo />Transkrip Fathom</div>
             <p className="mb-3 text-[13px] text-ink2">
-              Tempel transkrip atau ringkasan dari Fathom, lalu klik <b className="font-medium text-ink">Analisis dengan AI</b>.
-              Pilih saran yang dipakai di panel Saran AI, edit di form, lalu Simpan.
+              Tempel transkrip atau ringkasan dari Fathom, lalu klik <b className="font-medium text-ink">Analisis dengan AI</b> di
+              panel Saran AI. Pilih saran yang dipakai, edit di form, lalu Simpan.
             </p>
             <textarea className={`${fieldClass} min-h-[120px] resize-y font-mono text-[12.5px]`} value={transcript}
               aria-label="Transkrip Fathom"
               placeholder={'Impromptu Google Meet Meeting - November 30\nVIEW RECORDING: https://fathom.video/share/…\n\n0:13 - Nama\n  …'}
               onChange={(e) => setTranscript(e.target.value)} />
-            <div className="mt-3 flex flex-wrap items-center gap-3">
-              <Button type="button" variant="dark" onClick={runAnalysis} disabled={!canAnalyze} title={analyzeHint}>
-                <IconSpark size={17} />{analyzing ? 'Menganalisis…' : 'Analisis dengan AI'}
-              </Button>
-              {analyzing && <span className="text-[12.5px] text-ink3">Bisa sampai 30 detik.</span>}
-            </div>
-            {analyzeError && <div className="mt-3"><ErrorBox message={analyzeError} /></div>}
             {appliedInfo && (
               <p className="mt-3 rounded-2xl bg-okbg px-4 py-2.5 text-[13px] text-ok" aria-live="polite">{appliedInfo}</p>
             )}
           </Card>
 
-          {/* Langkah 2: template MoM yang dibagikan, urut 1-4 */}
-          <Card className={peek ? 'px-4 py-5 sm:px-6 sm:py-6' : 'px-4 py-5 sm:px-[30px] sm:py-7'}>
+          {/* Langkah 3: template MoM yang dibagikan, urut 1-4 */}
+          <Card className={`order-3 min-w-0 ${peek ? 'px-4 py-5 sm:px-6 sm:py-6' : 'px-4 py-5 sm:px-[30px] sm:py-7'}`}>
             <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-[1fr_190px]">
               <Labeled label="1. Judul">
                 <input className={fieldClass} value={title} onChange={(e) => setTitle(e.target.value)} required
@@ -386,8 +379,9 @@ function MomForm({
           </Card>
         </div>
 
+        {/* Langkah 2: Saran AI (tombol Analisis ada di sini). Layar kecil: tepat di bawah Transkrip. */}
         {peek ? (
-          <details className="group rounded-3xl border border-line bg-panel" open>
+          <details className="group order-2 rounded-3xl border border-line bg-panel" open>
             <summary className="flex cursor-pointer list-none items-center justify-between px-6 py-4 font-semibold">
               Saran AI
               <span className="text-[13px] font-normal text-ink3 group-open:hidden">Buka</span>
@@ -396,7 +390,7 @@ function MomForm({
             <div className="border-t border-line p-3">{suggestionPanel(true)}</div>
           </details>
         ) : (
-          suggestionPanel(false)
+          <div className="order-2 min-w-0 xl:sticky xl:top-[84px] xl:row-span-2 xl:self-start">{suggestionPanel(false)}</div>
         )}
       </div>
 

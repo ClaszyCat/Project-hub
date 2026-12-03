@@ -20,10 +20,12 @@ Isi:
    - dueDate: YYYY-MM-DD HANYA kalau tenggat disebut (hitung dari TANGGAL MEETING untuk "besok", "Jumat", dll). Kalau tidak, "".
    - Jangan masukkan basa-basi atau pertanyaan yang sudah terjawab.
    - Jangan ulangi tugas yang sudah ada di SCOPE OF WORK.
+   - quote: kutipan singkat (maks 1 kalimat) dari transkrip yang menjadi dasar tugas ini, apa adanya. Kalau tidak ada, "".
 3. decisions: keputusan yang disepakati (bukan tugas, bukan jadwal meeting berikutnya).
    - title: satu kalimat pendek dan jelas, mis. "Font utama diganti ke Inter".
    - reason: alasan yang DISEBUT di transkrip/catatan. Kalau tidak disebut, "" (jangan mengarang).
    - conflictsWithId: ID dari KEPUTUSAN LAMA yang bertentangan atau diganti oleh keputusan ini, atau null.
+   - quote: kutipan singkat (maks 1 kalimat) dari transkrip yang menjadi dasar keputusan ini, apa adanya. Kalau tidak ada, "".
 4. references: link file/dokumen yang disebut (Figma, Notion, Drive, dll). Hanya URL yang benar-benar tertulis. Jangan masukkan link rekaman Fathom.
 5. warnings: HANYA tipe "missing_from_mom", yaitu hal penting yang dibahas di TRANSKRIP tapi tidak ada di CATATAN PM/SCOPE OF WORK. message menjelaskan apa yang terlewat; ref = kutipan singkat (dengan timestamp kalau ada). Kalau tidak ada transkrip, [].
    (Peringatan konflik, keputusan tanpa alasan, dan task tanpa tenggat dihitung otomatis, jangan ditulis di warnings.)
@@ -31,8 +33,8 @@ Isi:
 Balas HANYA dengan satu objek JSON, tanpa markdown:
 {
   "title": "",
-  "scopeOfWork": [{"assignee": "", "task": "", "dueDate": ""}],
-  "decisions":  [{"title": "", "reason": "", "conflictsWithId": null}],
+  "scopeOfWork": [{"assignee": "", "task": "", "dueDate": "", "quote": ""}],
+  "decisions":  [{"title": "", "reason": "", "conflictsWithId": null, "quote": ""}],
   "references": [{"label": "", "url": ""}],
   "warnings":   [{"type": "missing_from_mom", "message": "", "ref": ""}]
 }

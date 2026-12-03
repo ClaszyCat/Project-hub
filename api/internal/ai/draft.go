@@ -18,6 +18,7 @@ type DraftTask struct {
 	Assignee string `json:"assignee"`
 	Task     string `json:"task"`
 	DueDate  string `json:"dueDate"` // YYYY-MM-DD atau ""
+	Quote    string `json:"quote"`   // kutipan singkat transkrip yang jadi dasar
 }
 
 type Draft struct {
@@ -35,6 +36,7 @@ func cleanDraft(d Draft) Draft {
 		t.Task = strings.TrimSpace(t.Task)
 		t.Assignee = strings.TrimSpace(t.Assignee)
 		t.DueDate = strings.TrimSpace(t.DueDate)
+		t.Quote = clipQuote(t.Quote)
 		if t.Task == "" {
 			continue
 		}

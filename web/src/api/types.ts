@@ -211,6 +211,8 @@ export interface MomItem {
   supersedes: string | null
   verifiedBy: string | null
   verifiedAt: string | null
+  /** Kutipan transkrip yang jadi dasar saran AI ("" kalau tidak ada) */
+  quote: string
   /** Hanya task: PIC (anggota proyek, atau nama tamu kalau assigneeId kosong) dan tenggat */
   assigneeId?: string | null
   assigneeName?: string
@@ -251,6 +253,11 @@ export interface ItemPatch {
   url?: string
   supersedesId?: string
   clearSupersedes?: boolean
+  /** Hanya task saran AI */
+  assigneeId?: string | null
+  assigneeName?: string
+  /** "YYYY-MM-DD", "" = hapus tenggat */
+  dueDate?: string
 }
 
 /** Body POST /moms/:id/items */

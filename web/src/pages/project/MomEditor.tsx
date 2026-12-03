@@ -219,25 +219,38 @@ function MomForm({
     }
   }
 
-  // Langkah 3 ke 4: saran yang dicentang masuk ke form; PM mengedit di form lalu Simpan.
+  // Info dari transkrip (tanggal, link Fathom, peserta) diisi sekali per analisis, saat saran pertama disetujui.
+  const extractedFor = useRef<string | null>(null)
+
+  // Langkah 3 ke 4: saran yang disetujui masuk ke form; PM mengedit di form lalu Simpan.
   const applySuggestions = ({ title: t, tasks, decisions, links: picked, analysis }: AppliedSuggestions) => {
     if (t) setTitle(t)
-    const ex = analysis.extracted
-    if (ex.meetingDate) setMeetingDate(ex.meetingDate)
-    if (ex.fathomUrl && !fathomUrl.trim()) setFathomUrl(ex.fathomUrl)
-    if (ex.participants.length) {
-      setParticipants(ex.participants.flatMap((x) => (x.userId ? [x.userId] : [])))
-      setGuests(ex.participants.flatMap((x) => (x.userId ? [] : [x.name])))
+    const runKey = analysis.lastRun?.createdAt ?? 'run'
+    if (extractedFor.current !== runKey) {
+      extractedFor.current = runKey
+      const ex = analysis.extracted
+      if (ex.meetingDate) setMeetingDate(ex.meetingDate)
+      if (ex.fathomUrl && !fathomUrl.trim()) setFathomUrl(ex.fathomUrl)
+      if (ex.participants.length) {
+        setParticipants(ex.participants.flatMap((x) => (x.userId ? [x.userId] : [])))
+        setGuests(ex.participants.flatMap((x) => (x.userId ? [] : [x.name])))
+      }
     }
     if (tasks.length) {
-      setSow((rows) => [
-        ...rows.filter((r) => r.task.trim() || r.assigneeId || r.assigneeName.trim()),
-        ...tasks.map((x) => ({ assigneeId: x.assigneeId ?? null, assigneeName: x.assigneeName ?? '', task: x.title, dueDate: x.dueDate ?? null })),
-      ])
+      // Task yang sama (judul sama) tidak dimasukkan dua kali.
+      setSow((rows) => {
+        const kept = rows.filter((r) => r.task.trim() || r.assigneeId || r.assigneeName.trim())
+        const fresh = tasks.filter((x) => !kept.some((r) => r.task.trim().toLowerCase() === x.title.trim().toLowerCase()))
+        return [...kept, ...fresh.map((x) => ({ assigneeId: x.assigneeId ?? null, assigneeName: x.assigneeName ?? '', task: x.title, dueDate: x.dueDate ?? null }))]
+      })
     }
     if (decisions.length) {
-      setNoteDoc((d) => appendBullets(d, decisions.map((x) => (x.reason ? `${x.title}. Alasan: ${x.reason}` : x.title))))
-      setNoteKey((k) => k + 1)
+      const existing = docToText(noteDoc).toLowerCase()
+      const fresh = decisions.filter((x) => !existing.includes(x.title.trim().toLowerCase()))
+      if (fresh.length) {
+        setNoteDoc((d) => appendBullets(d, fresh.map((x) => (x.reason ? `${x.title}. Alasan: ${x.reason}` : x.title))))
+        setNoteKey((k) => k + 1)
+      }
     }
     if (picked.length) {
       setLinks((ls) => [
@@ -245,12 +258,12 @@ function MomForm({
         ...picked.filter((x) => !ls.some((l) => l.url === x.url)).map((x) => ({ label: x.title === x.url ? '' : x.title, url: x.url })),
       ])
     }
-    const parts = [t && 'judul', tasks.length && `${tasks.length} task`, decisions.length && `${decisions.length} keputusan`, picked.length && `${picked.length} link`].filter(Boolean)
+    const parts = [t && 'Judul', tasks.length && `${tasks.length} task`, decisions.length && `${decisions.length} keputusan`, picked.length && `${picked.length} link`].filter(Boolean)
     setAppliedInfo(`${parts.join(', ')} masuk ke MoM. Edit seperlunya, lalu klik Simpan.`)
   }
 
   const suggestionPanel = (embedded: boolean) => (
-    <SuggestionPanel mom={mom} embedded={embedded} analyzing={analyzing} analyzeError={analyzeError}
+    <SuggestionPanel mom={mom} project={project} embedded={embedded} analyzing={analyzing} analyzeError={analyzeError}
       onAnalyze={runAnalysis} canAnalyze={canAnalyze} analyzeHint={analyzeHint} onApply={applySuggestions} />
   )
 
@@ -296,7 +309,7 @@ function MomForm({
 
       {(save.error ?? publish.error ?? del.error) && <div className="mb-[18px]"><ErrorBox message={(save.error ?? publish.error ?? del.error)!.message} /></div>}
 
-      <div className={peek ? 'flex flex-col gap-[18px]' : 'grid grid-cols-1 items-start gap-[18px] xl:grid-cols-[minmax(0,1fr)_400px] xl:gap-[22px]'}>
+      <div className={peek ? 'flex flex-col gap-[18px]' : 'grid grid-cols-1 items-start gap-[18px] xl:grid-cols-[minmax(0,1fr)_440px] xl:gap-[22px] 2xl:grid-cols-[minmax(0,1fr)_480px]'}>
         <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-[18px]">
           {/* Langkah 1: PM menempel transkrip Fathom, lalu Analisis di panel Saran AI */}
           <Card className={`order-1 min-w-0 ${peek ? 'px-4 py-5 sm:px-6' : 'px-4 py-5 sm:px-[30px] sm:py-6'}`}>

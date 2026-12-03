@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useMomAnalysis, usePatchItem } from '../api/hooks'
-import type { AIWarning, MomAnalysis, MomDetail, MomItem, WarningType } from '../api/types'
-import { timeAgo } from '../lib/format'
-import { IconCheck, IconClock, IconExt, IconInfo, IconSpark, IconVideo, IconWarn } from './icons'
-import { Button, Card, ErrorBox, Pill, Spinner } from './ui'
+import type { AIWarning, ItemPatch, MomAnalysis, MomDetail, MomItem, ProjectDetail, WarningType } from '../api/types'
+import { longDate, timeAgo } from '../lib/format'
+import { IconCheck, IconClock, IconExt, IconInfo, IconPen, IconSpark, IconVideo, IconWarn, IconX } from './icons'
+import { fieldClass } from './Modal'
+import { Button, Card, ErrorBox, Spinner } from './ui'
+import DatePicker from './DatePicker'
 
 const warningStyle: Record<WarningType, { title: string; icon: ReactNode; cls: string }> = {
   conflict: { title: 'Mungkin bertentangan dengan keputusan lama', icon: <IconWarn size={17} />, cls: 'bg-badbg text-bad' },
@@ -12,7 +14,7 @@ const warningStyle: Record<WarningType, { title: string; icon: ReactNode; cls: s
   missing_from_mom: { title: 'Dibahas di transkrip, tidak ada di MoM', icon: <IconVideo size={17} />, cls: 'bg-infobg text-info' },
 }
 
-/** Yang dipilih PM dari saran AI; editor MoM memasukkannya ke form. */
+/** Saran yang disetujui PM; editor MoM memasukkannya ke form. */
 export interface AppliedSuggestions {
   title: string | null
   tasks: MomItem[]
@@ -21,15 +23,19 @@ export interface AppliedSuggestions {
   analysis: MomAnalysis
 }
 
+type Verdict = 'approved' | 'rejected' | 'pending'
+const verdictOf = (i: MomItem): Verdict => (i.status === 'rejected' ? 'rejected' : i.status === 'suggested' ? 'pending' : 'approved')
+
 /**
- * Langkah 2-3 alur MoM: tombol Analisis AI, lalu checklist saran (judul, task, keputusan, link).
- * "Masukkan ke MoM" memindahkan yang dicentang ke form (langkah 4: PM mengedit di form),
- * lalu Simpan menerbitkan MoM. Saran yang tidak dicentang ditolak saat Simpan.
+ * Review hasil AI (langkah 2-3 alur MoM). Tiap saran tampil sebagai kartu dengan kutipan transkrip
+ * dan tombol Setujui / Edit / Tolak. Saran yang disetujui langsung masuk ke form MoM
+ * (task ke Scope of Work, keputusan ke Catatan, link ke File tambahan); Simpan menerbitkan MoM.
  */
 export default function SuggestionPanel({
-  mom, analyzing, analyzeError, onAnalyze, canAnalyze, analyzeHint, onApply, embedded,
+  mom, project, analyzing, analyzeError, onAnalyze, canAnalyze, analyzeHint, onApply, embedded,
 }: {
   mom?: MomDetail
+  project: ProjectDetail
   analyzing: boolean
   analyzeError?: string
   onAnalyze: () => void
@@ -41,148 +47,179 @@ export default function SuggestionPanel({
   const momId = mom?.id ?? ''
   const { data, isLoading } = useMomAnalysis(momId, !!mom)
   const patch = usePatchItem(momId, mom?.projectId ?? '')
+  const [titleVerdict, setTitleVerdict] = useState<Verdict>('pending')
+  const [busyId, setBusyId] = useState<string | null>(null)
 
-  // Saran yang belum direview = bisa dipilih. Yang sudah dimasukkan (approved) / terverifikasi tampil sebagai riwayat.
-  const open = useMemo(() => (data?.items ?? []).filter((i) => i.source === 'ai' && i.status === 'suggested'), [data])
-  const done = useMemo(() => (data?.items ?? []).filter((i) => i.status === 'approved' || i.status === 'verified'), [data])
-  const [checked, setChecked] = useState<Set<string>>(new Set())
-  const [useTitle, setUseTitle] = useState(true)
-  const [applied, setApplied] = useState(false)
-
-  // Saran baru: semua dicentang dulu (PM tinggal membuang yang tidak perlu).
-  const openKey = open.map((i) => i.id).join(',')
-  useEffect(() => {
-    setChecked(new Set(open.map((i) => i.id)))
-    setUseTitle(true)
-    setApplied(false)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openKey, data?.suggestedTitle])
-
-  const toggle = (id: string) =>
-    setChecked((s) => {
-      const n = new Set(s)
-      if (n.has(id)) n.delete(id)
-      else n.add(id)
-      return n
-    })
-
-  const tasks = open.filter((i) => i.type === 'task')
-  const decisions = open.filter((i) => i.type === 'decision')
-  const links = open.filter((i) => i.type === 'reference')
+  // Hanya saran AI yang masih bisa direview di sini (yang sudah terverifikasi = MoM sudah terbit).
+  const items = useMemo(() => (data?.items ?? []).filter((i) => i.source === 'ai' && i.status !== 'verified'), [data])
+  const tasks = items.filter((i) => i.type === 'task')
+  const decisions = items.filter((i) => i.type === 'decision')
+  const links = items.filter((i) => i.type === 'reference')
   const title = data?.suggestedTitle ?? ''
-  const nChecked = open.filter((i) => checked.has(i.id)).length + (title && useTitle ? 1 : 0)
-  const hasSuggestions = open.length > 0 || !!title
+  const showTitle = !!title && !!mom && mom.title !== title
+  const titlePending = showTitle && titleVerdict === 'pending'
 
-  const apply = async () => {
+  const count = { approved: 0, rejected: 0, pending: 0 }
+  for (const i of items) count[verdictOf(i)]++
+  if (showTitle) count[titleVerdict]++
+  const hasSuggestions = items.length > 0 || showTitle
+
+  const setVerdict = async (it: MomItem, status: 'approved' | 'rejected' | 'suggested', extra: ItemPatch = {}) => {
     if (!data) return
-    const pick = (xs: MomItem[]) => xs.filter((i) => checked.has(i.id))
-    // Yang dipilih ditandai disetujui (keputusan & link ikut terverifikasi saat Simpan).
-    await Promise.all(open.filter((i) => checked.has(i.id)).map((i) =>
-      patch.mutateAsync({ id: i.id, patch: { status: 'approved' } })))
-    onApply({
-      title: title && useTitle ? title : null,
-      tasks: pick(tasks), decisions: pick(decisions), links: pick(links), analysis: data,
-    })
-    setApplied(true)
+    setBusyId(it.id)
+    try {
+      const fresh = await patch.mutateAsync({ id: it.id, patch: { ...extra, status } })
+      // Disetujui: langsung masuk ke form (versi terbaru dari server, termasuk hasil Edit).
+      if (status === 'approved') {
+        const item = fresh.items.find((x) => x.id === it.id) ?? it
+        onApply({
+          title: null,
+          tasks: item.type === 'task' ? [item] : [],
+          decisions: item.type === 'decision' ? [item] : [],
+          links: item.type === 'reference' ? [item] : [],
+          analysis: fresh,
+        })
+      }
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const approveAll = async () => {
+    if (!data) return
+    const pending = items.filter((i) => i.status === 'suggested')
+    setBusyId('all')
+    try {
+      let fresh: MomAnalysis = data
+      for (const i of pending) fresh = await patch.mutateAsync({ id: i.id, patch: { status: 'approved' } })
+      const pick = (t: MomItem['type']) => fresh.items.filter((x) => x.type === t && pending.some((p) => p.id === x.id))
+      onApply({ title: titlePending ? title : null, tasks: pick('task'), decisions: pick('decision'), links: pick('reference'), analysis: fresh })
+      if (titlePending) setTitleVerdict('approved')
+    } finally {
+      setBusyId(null)
+    }
   }
 
   const run = data?.lastRun
-  const body = (
+
+  const body = analyzing ? (
+    <div className="flex flex-col items-center gap-3 py-10 text-sm text-ink2">
+      <Spinner />Membaca transkrip…
+      <span className="text-[12px] text-ink3">Bisa sampai 30 detik.</span>
+    </div>
+  ) : isLoading && mom ? (
+    <div className="grid place-items-center py-10"><Spinner /></div>
+  ) : !hasSuggestions && !run ? (
+    <div className="px-2 py-5 text-center text-ink2">
+      <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-soft text-ink"><IconSpark size={22} /></div>
+      <b className="font-semibold text-ink">Belum dianalisis</b>
+      <p className="mx-auto mb-4 mt-1 max-w-xs text-[13px]">
+        AI membaca transkrip lalu menyarankan judul, keputusan, action item, dan link. Anda yang menyetujui.
+      </p>
+      {analyzeError && <div className="mb-4 text-left"><ErrorBox message={analyzeError} /></div>}
+      <Button type="button" variant="dark" onClick={onAnalyze} disabled={!canAnalyze} title={analyzeHint}>
+        <IconSpark size={17} />{analyzeError ? 'Coba lagi' : 'Analisis dengan AI'}
+      </Button>
+      {analyzeHint && <p className="mt-3 text-[12px] text-ink3">{analyzeHint}</p>}
+    </div>
+  ) : (
     <>
-      {analyzing ? (
-        <div className="flex flex-col items-center gap-3 py-10 text-sm text-ink2">
-          <Spinner />Membaca transkrip…
-          <span className="text-[12px] text-ink3">Bisa sampai 30 detik.</span>
-        </div>
-      ) : isLoading && mom ? (
-        <div className="grid place-items-center py-10"><Spinner /></div>
-      ) : !hasSuggestions && !run ? (
-        <div className="px-2 py-5 text-center text-ink2">
-          <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-soft text-ink"><IconSpark size={22} /></div>
-          <b className="font-semibold text-ink">Belum dianalisis</b>
-          <p className="mx-auto mb-4 mt-1 max-w-xs text-[13px]">
-            AI membaca transkrip lalu menyarankan judul, task, keputusan, dan link. Anda memilih mana yang dipakai.
-          </p>
-          {analyzeError && <div className="mb-4 text-left"><ErrorBox message={analyzeError} /></div>}
-          <Button type="button" variant="dark" onClick={onAnalyze} disabled={!canAnalyze} title={analyzeHint}>
-            <IconSpark size={17} />{analyzeError ? 'Coba lagi' : 'Analisis dengan AI'}
-          </Button>
-          {analyzeHint && <p className="mt-3 text-[12px] text-ink3">{analyzeHint}</p>}
-        </div>
-      ) : (
-        <>
-          {analyzeError && <div className="mb-3"><ErrorBox message={analyzeError} /></div>}
-          {!analyzeError && run?.error && <div className="mb-3"><ErrorBox message={`Analisis terakhir gagal: ${run.error}`} /></div>}
-          {run?.model === 'mock' && tasks.length === 0 && (
-            <p className="mb-3 rounded-2xl bg-warnbg px-3.5 py-2.5 text-[12.5px] text-warn">
-              AI masih mode uji: hanya bisa membaca bagian "Langkah Selanjutnya" dari ringkasan Fathom. Admin bisa
-              menyambungkan LLM di Dashboard Admin, Koneksi AI.
-            </p>
-          )}
-
-          {data!.warnings.length > 0 && <Group>Perlu perhatian</Group>}
-          {data!.warnings.map((w, i) => <WarningRow key={i} w={w} />)}
-
-          {hasSuggestions ? (
-            <>
-              {title && (
-                <>
-                  <Group>Judul</Group>
-                  <Check checked={useTitle} onChange={() => setUseTitle((v) => !v)} title={title} sub="Bisa diubah setelah dimasukkan" />
-                </>
-              )}
-              <Section label="Scope of Work" items={tasks} checked={checked} toggle={toggle}
-                sub={(t) => `${t.assigneeName || 'Tanpa PIC'}${t.assigneeId ? '' : t.assigneeName ? ' (tamu)' : ''}${t.dueDate ? ` · tenggat ${t.dueDate}` : ''}`} />
-              <Section label="Keputusan" items={decisions} checked={checked} toggle={toggle}
-                sub={(d) => [d.reason ? `Alasan: ${d.reason}` : 'Alasan tidak disebut', d.supersedes ? `Menggantikan "${d.supersedes}"` : ''].filter(Boolean).join(' · ')}
-                warn={(d) => !d.reason || !!d.supersedes} />
-              <Section label="File / link" items={links} checked={checked} toggle={toggle}
-                sub={(l) => l.url} />
-            </>
-          ) : (
-            <p className="py-3 text-center text-[13px] text-ink3">
-              {applied ? 'Saran sudah dimasukkan ke MoM. Edit di form, lalu Simpan.' : 'Tidak ada saran baru.'}
-            </p>
-          )}
-
-          {done.length > 0 && (
-            <details className="mt-4 text-[12.5px] text-ink2">
-              <summary className="cursor-pointer select-none">{done.length} item sudah masuk MoM</summary>
-              <ul className="mt-2 space-y-1">
-                {done.map((i) => (
-                  <li key={i.id} className="flex items-start gap-1.5">
-                    <span className="mt-0.5 text-ok"><IconCheck size={13} /></span>
-                    <span className="min-w-0 break-words [overflow-wrap:anywhere]">{i.title}{i.status === 'verified' && <span className="text-ink3"> · terverifikasi</span>}</span>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
-        </>
+      {analyzeError && <div className="mb-3"><ErrorBox message={analyzeError} /></div>}
+      {!analyzeError && run?.error && <div className="mb-3"><ErrorBox message={`Analisis terakhir gagal: ${run.error}`} /></div>}
+      {run?.model === 'mock' && tasks.length === 0 && (
+        <p className="mb-3 rounded-2xl bg-warnbg px-3.5 py-2.5 text-[12.5px] text-warn">
+          AI masih mode uji: hanya bisa membaca bagian "Langkah Selanjutnya" dari ringkasan Fathom.
+        </p>
       )}
+
+      {data!.warnings.length > 0 && (
+        <details className="group mb-4" open={data!.warnings.length <= 2}>
+          <summary className="mb-2 flex cursor-pointer list-none items-center gap-2 text-[11.5px] uppercase tracking-[0.16em] text-ink2">
+            <span className="h-2 w-2 rounded-full bg-warn" aria-hidden />Perlu perhatian · {data!.warnings.length}
+            <span className="ml-auto text-[11px] normal-case tracking-normal text-ink3 group-open:hidden">Lihat</span>
+          </summary>
+          {data!.warnings.map((w, i) => <WarningRow key={i} w={w} />)}
+        </details>
+      )}
+
+      {showTitle && (
+        <Section label="Judul" dot="bg-ink2" n={1}>
+          <ReviewCard verdict={titleVerdict} title={title} sub="Menggantikan judul MoM saat ini" busy={false}
+            onApprove={() => { setTitleVerdict('approved'); onApply({ title, tasks: [], decisions: [], links: [], analysis: data! }) }}
+            onReject={() => setTitleVerdict('rejected')} onUndo={() => setTitleVerdict('pending')} />
+        </Section>
+      )}
+
+      {decisions.length > 0 && (
+        <Section label="Keputusan" dot="bg-ok" n={decisions.length}>
+          {decisions.map((d) => (
+            <ItemCard key={d.id} it={d} project={project} busy={busyId === d.id || busyId === 'all'}
+              sub={<>
+                <span className={d.reason ? '' : 'text-warn'}>{d.reason ? `Alasan: ${d.reason}` : 'Alasan tidak disebut'}</span>
+                {d.supersedes && <span className="block text-bad">Menggantikan “{d.supersedes}”</span>}
+              </>}
+              onVerdict={(s, extra) => setVerdict(d, s, extra)} />
+          ))}
+        </Section>
+      )}
+
+      {tasks.length > 0 && (
+        <Section label="Action item" dot="bg-warn" n={tasks.length}>
+          {tasks.map((t) => (
+            <ItemCard key={t.id} it={t} project={project} busy={busyId === t.id || busyId === 'all'}
+              sub={<>
+                PIC: {t.assigneeName || 'belum ada'}{!t.assigneeId && t.assigneeName ? ' (tamu)' : ''}
+                {' · '}
+                <span className={t.dueDate ? '' : 'text-warn'}>{t.dueDate ? `tenggat ${longDate(t.dueDate)}` : 'tanpa tenggat'}</span>
+              </>}
+              onVerdict={(s, extra) => setVerdict(t, s, extra)} />
+          ))}
+        </Section>
+      )}
+
+      {links.length > 0 && (
+        <Section label="File / link" dot="bg-info" n={links.length}>
+          {links.map((l) => (
+            <ItemCard key={l.id} it={l} project={project} busy={busyId === l.id || busyId === 'all'}
+              sub={<a href={l.url} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1 text-info hover:underline">
+                <span className="truncate">{l.url}</span><IconExt size={12} />
+              </a>}
+              onVerdict={(s, extra) => setVerdict(l, s, extra)} />
+          ))}
+        </Section>
+      )}
+
+      {!hasSuggestions && <p className="py-3 text-center text-[13px] text-ink3">Tidak ada saran baru.</p>}
       {patch.error && <div className="mt-3"><ErrorBox message={patch.error.message} /></div>}
     </>
   )
 
   return (
     <Card className={`flex min-w-0 flex-col overflow-hidden ${embedded ? 'border-0' : 'xl:max-h-[calc(100dvh-84px-24px)]'}`}>
-      <div className="flex shrink-0 items-center gap-2.5 border-b border-line px-6 py-5">
-        <IconSpark /><b className="font-semibold">Saran AI</b>
-        <span className="flex-1" />
-        {hasSuggestions && !analyzing && <Pill>{nChecked} dipilih</Pill>}
+      <div className="shrink-0 border-b border-line px-5 pb-4 pt-5 sm:px-6">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <h3 className="flex items-center gap-2 text-[19px] font-semibold tracking-tight"><IconSpark size={18} />Review hasil AI</h3>
+          {hasSuggestions && !analyzing && (
+            <span className="ml-auto rounded-full bg-soft px-3 py-1 text-[12px] text-ink2">
+              <span className="text-ok">{count.approved} disetujui</span> · <span className="text-bad">{count.rejected} ditolak</span> · {count.pending} menunggu
+            </span>
+          )}
+        </div>
+        <p className="mt-1 truncate text-[12.5px] text-ink3">
+          {mom?.title ? `${mom.title} · ` : ''}cocokkan tiap draf dengan MoM sebelum menyetujui
+        </p>
       </div>
-      <div className={`relative min-w-0 px-5 py-[18px] ${embedded ? '' : 'xl:min-h-0 xl:flex-1 xl:overflow-y-auto xl:overflow-x-hidden xl:overscroll-contain'}`}>{body}</div>
+      <div className={`relative min-w-0 px-4 py-4 sm:px-5 ${embedded ? '' : 'xl:min-h-0 xl:flex-1 xl:overflow-y-auto xl:overflow-x-hidden xl:overscroll-contain'}`}>{body}</div>
       {(hasSuggestions || run) && !analyzing && (
-        <div className="shrink-0 border-t border-line px-6 py-4">
-          {hasSuggestions && (
-            <Button type="button" variant="dark" className="mb-3 w-full justify-center" onClick={apply}
-              disabled={nChecked === 0 || patch.isPending}>
-              {patch.isPending ? 'Memasukkan…' : `Masukkan ${nChecked} ke MoM`}
+        <div className="shrink-0 border-t border-line px-5 py-3.5 sm:px-6">
+          {count.pending > 0 && (
+            <Button type="button" variant="dark" className="mb-3 w-full justify-center" onClick={approveAll} disabled={!!busyId}>
+              <IconCheck size={16} />{busyId === 'all' ? 'Menyetujui…' : `Setujui semua (${count.pending})`}
             </Button>
           )}
           <div className="flex items-center gap-3 text-[12px] text-ink3">
-            <span className="flex-1">{run && <>{run.model} · {timeAgo(run.createdAt)}</>}</span>
-            <Button type="button" size="sm" onClick={onAnalyze} disabled={!canAnalyze} title={analyzeHint}>
+            <span className="min-w-0 flex-1 truncate">{run && <>{run.model} · {timeAgo(run.createdAt)}</>}</span>
+            <Button type="button" size="sm" onClick={onAnalyze} disabled={!canAnalyze || !!busyId} title={analyzeHint}>
               <IconSpark size={15} />Analisis ulang
             </Button>
           </div>
@@ -192,62 +229,177 @@ export default function SuggestionPanel({
   )
 }
 
-function Section({
-  label, items, checked, toggle, sub, warn,
-}: {
-  label: string
-  items: MomItem[]
-  checked: Set<string>
-  toggle: (id: string) => void
-  sub: (i: MomItem) => string
-  warn?: (i: MomItem) => boolean
-}) {
-  if (items.length === 0) return null
+function Section({ label, dot, n, children }: { label: string; dot: string; n: number; children: ReactNode }) {
   return (
-    <>
-      <Group>{label}</Group>
-      {items.map((i) => (
-        <Check key={i.id} checked={checked.has(i.id)} onChange={() => toggle(i.id)} title={i.title} sub={sub(i)}
-          warn={warn?.(i)} link={i.type === 'reference' ? i.url : undefined} />
-      ))}
-    </>
+    <section className="mb-4 last:mb-0">
+      <h4 className="mb-2 flex items-center gap-2 text-[11.5px] uppercase tracking-[0.16em] text-ink2">
+        <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden />{label} · {n}
+      </h4>
+      <div className="flex flex-col gap-2">{children}</div>
+    </section>
   )
 }
 
-function Check({
-  checked, onChange, title, sub, warn, link,
+const verdictBadge: Record<Exclude<Verdict, 'pending'>, { label: string; cls: string }> = {
+  approved: { label: 'Disetujui', cls: 'bg-okbg text-ok' },
+  rejected: { label: 'Ditolak', cls: 'bg-badbg text-bad' },
+}
+
+/** Kartu review: judul, keterangan, kutipan transkrip, lalu aksi di bawah (atau status kalau sudah diputuskan). */
+function ReviewCard({
+  verdict, title, sub, quote, busy, onApprove, onEdit, onReject, onUndo,
 }: {
-  checked: boolean
-  onChange: () => void
+  verdict: Verdict
   title: string
-  sub?: string
-  warn?: boolean
-  link?: string
+  sub?: ReactNode
+  quote?: string
+  busy: boolean
+  onApprove: () => void
+  onEdit?: () => void
+  onReject: () => void
+  onUndo: () => void
 }) {
+  const done = verdict !== 'pending'
   return (
-    // relative: checkbox sr-only (absolute) tetap di dalam area gulir panel, tidak memanjangkan halaman
-    <label className={`relative mb-1.5 flex min-w-0 cursor-pointer items-start gap-3 rounded-[14px] border px-3.5 py-2.5 transition-colors ${
-      checked ? 'border-ink2 bg-panel' : 'border-line bg-soft/40'
+    <article className={`rounded-2xl border px-4 py-3.5 transition-colors ${
+      verdict === 'approved' ? 'border-ok/70 bg-panel' : verdict === 'rejected' ? 'border-line bg-soft/40' : 'border-line bg-soft/60'
     }`}>
-      <input type="checkbox" className="peer sr-only" checked={checked} onChange={onChange} />
-      <span aria-hidden className={`mt-0.5 grid h-[18px] w-[18px] shrink-0 place-items-center rounded-md border peer-focus-visible:ring-2 peer-focus-visible:ring-ink3/50 ${
-        checked ? 'border-ink bg-ink text-bg' : 'border-ink3'
-      }`}>{checked && <IconCheck size={12} />}</span>
-      <span className="min-w-0 flex-1">
-        <span className={`block break-words text-[13.5px] [overflow-wrap:anywhere] ${checked ? 'font-medium text-ink' : 'text-ink2'}`}>{title}</span>
-        {sub && (
-          <span className={`mt-0.5 flex items-center gap-1 text-[12px] ${warn ? 'text-warn' : 'text-ink3'}`}>
-            <span className="truncate">{sub}</span>
-            {link && <a href={link} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="shrink-0 text-info" aria-label="Buka link"><IconExt size={12} /></a>}
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <h5 className={`break-words text-[14.5px] font-medium leading-snug [overflow-wrap:anywhere] ${verdict === 'rejected' ? 'text-ink3' : 'text-ink'}`}>{title}</h5>
+          {sub && <div className="mt-1 break-words text-[12.5px] leading-snug text-ink2 [overflow-wrap:anywhere]">{sub}</div>}
+        </div>
+        {done && (
+          <span className={`mt-0.5 inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] font-medium ${verdictBadge[verdict].cls}`}>
+            <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden />{verdictBadge[verdict].label}
           </span>
         )}
-      </span>
-    </label>
+      </div>
+      {quote && (
+        <blockquote className="mt-2.5 border-l-2 border-line pl-3 text-[12px] italic leading-relaxed text-ink3">
+          “{quote}”
+        </blockquote>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {done ? (
+          <button type="button" onClick={onUndo} disabled={busy}
+            className="text-[12px] text-ink3 underline-offset-2 hover:text-ink hover:underline disabled:opacity-50">
+            Batalkan
+          </button>
+        ) : (
+          <>
+            <Button type="button" size="sm" variant="dark" onClick={onApprove} disabled={busy}>
+              <IconCheck size={14} />{busy ? 'Menyimpan…' : 'Setujui'}
+            </Button>
+            {onEdit && (
+              <Button type="button" size="sm" onClick={onEdit} disabled={busy}><IconPen size={14} />Edit</Button>
+            )}
+            <Button type="button" size="sm" onClick={onReject} disabled={busy}
+              className="!text-bad hover:!border-bad hover:!bg-badbg">
+              <IconX size={14} />Tolak
+            </Button>
+          </>
+        )}
+      </div>
+    </article>
   )
 }
 
-function Group({ children }: { children: ReactNode }) {
-  return <div className="mb-2 mt-4 text-[11.5px] uppercase tracking-[0.18em] text-ink2 first:mt-0">{children}</div>
+/** Kartu saran AI dengan mode edit (judul, alasan/PIC/tenggat/URL), lalu Simpan & setujui. */
+function ItemCard({
+  it, project, sub, busy, onVerdict,
+}: {
+  it: MomItem
+  project: ProjectDetail
+  sub: ReactNode
+  busy: boolean
+  onVerdict: (s: 'approved' | 'rejected' | 'suggested', extra?: ItemPatch) => void
+}) {
+  const [editing, setEditing] = useState(false)
+  if (editing) {
+    return (
+      <ItemEditor it={it} project={project} busy={busy} onCancel={() => setEditing(false)}
+        onSave={(p) => { onVerdict('approved', p); setEditing(false) }} />
+    )
+  }
+  return (
+    <ReviewCard verdict={verdictOf(it)} title={it.title} sub={sub} quote={it.quote} busy={busy}
+      onApprove={() => onVerdict('approved')} onEdit={() => setEditing(true)}
+      onReject={() => onVerdict('rejected')} onUndo={() => onVerdict('suggested')} />
+  )
+}
+
+function ItemEditor({
+  it, project, busy, onCancel, onSave,
+}: {
+  it: MomItem
+  project: ProjectDetail
+  busy: boolean
+  onCancel: () => void
+  onSave: (p: ItemPatch) => void
+}) {
+  const [title, setTitle] = useState(it.title)
+  const [reason, setReason] = useState(it.reason)
+  const [url, setUrl] = useState(it.url)
+  const [pic, setPic] = useState(it.assigneeName ?? '')
+  const [due, setDue] = useState<string | null>(it.dueDate ?? null)
+  const listId = `pic-${it.id}`
+
+  const save = () => {
+    const p: ItemPatch = { title: title.trim() }
+    if (it.type === 'decision') p.reason = reason
+    if (it.type === 'reference') p.url = url
+    if (it.type === 'task') {
+      const m = project.members.find((x) => x.name.toLowerCase() === pic.trim().toLowerCase())
+      p.assigneeId = m ? m.id : ''
+      p.assigneeName = m ? '' : pic
+      p.dueDate = due ?? ''
+    }
+    onSave(p)
+  }
+
+  return (
+    <article className="rounded-2xl border border-ink2 bg-panel px-4 py-3.5">
+      <label className="mb-2 block">
+        <span className="mb-1 block text-[12px] text-ink2">{it.type === 'task' ? 'Task' : it.type === 'reference' ? 'Label' : 'Keputusan'}</span>
+        <textarea rows={2} className={`${fieldClass} resize-y py-2 text-[13.5px] leading-snug`} value={title}
+          onChange={(e) => setTitle(e.target.value)} autoFocus />
+      </label>
+      {it.type === 'decision' && (
+        <label className="mb-2 block">
+          <span className="mb-1 block text-[12px] text-ink2">Alasan</span>
+          <textarea rows={2} className={`${fieldClass} resize-y py-2 text-[13px]`} value={reason} placeholder="Alasan yang disebut di meeting"
+            onChange={(e) => setReason(e.target.value)} />
+        </label>
+      )}
+      {it.type === 'reference' && (
+        <label className="mb-2 block">
+          <span className="mb-1 block text-[12px] text-ink2">URL</span>
+          <input type="url" className={`${fieldClass} py-2 text-[13px]`} value={url} onChange={(e) => setUrl(e.target.value)} />
+        </label>
+      )}
+      {it.type === 'task' && (
+        <div className="mb-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <label className="block min-w-0">
+            <span className="mb-1 block text-[12px] text-ink2">PIC</span>
+            <input className={`${fieldClass} py-2 text-[13px]`} list={listId} value={pic} placeholder="Nama PIC"
+              onChange={(e) => setPic(e.target.value)} />
+            <datalist id={listId}>{project.members.map((m) => <option key={m.id} value={m.name} />)}</datalist>
+          </label>
+          <div className="min-w-0">
+            <span className="mb-1 block text-[12px] text-ink2">Tenggat</span>
+            <DatePicker label="Tenggat" placeholder="Tenggat" value={due} onChange={setDue} />
+          </div>
+        </div>
+      )}
+      <div className="mt-3 flex justify-end gap-2">
+        <Button type="button" size="sm" onClick={onCancel} disabled={busy}>Batal</Button>
+        <Button type="button" size="sm" variant="dark" onClick={save} disabled={busy || !title.trim()}>
+          <IconCheck size={14} />Simpan & setujui
+        </Button>
+      </div>
+    </article>
+  )
 }
 
 function WarningRow({ w }: { w: AIWarning }) {

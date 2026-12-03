@@ -33,6 +33,7 @@ type MomItem struct {
 	Supersedes   *string    `json:"supersedes"` // judul keputusan lama
 	VerifiedBy   *string    `json:"verifiedBy"`
 	VerifiedAt   *time.Time `json:"verifiedAt"`
+	Quote        string     `json:"quote"` // kutipan transkrip dasar saran AI ("" kalau tidak ada)
 	// Hanya untuk task: PIC (anggota proyek atau nama tamu) dan tenggat
 	AssigneeID   *string `json:"assigneeId,omitempty"`
 	AssigneeName string  `json:"assigneeName,omitempty"`
@@ -183,11 +184,11 @@ func (h *Handler) AnalyzeMom(c *fiber.Ctx) error {
 		// supaya PM tidak mereview hal yang sama dua kali.
 		for _, d := range out.Decisions {
 			if _, err := tx.Exec(ctx, `
-				INSERT INTO mom_items (mom_id, mom_version_id, project_id, type, title, reason, supersedes_id, source)
-				SELECT $1, $2, $3, 'decision', $4, NULLIF($5, ''), $6, 'ai'
+				INSERT INTO mom_items (mom_id, mom_version_id, project_id, type, title, reason, supersedes_id, source, quote)
+				SELECT $1, $2, $3, 'decision', $4, NULLIF($5, ''), $6, 'ai', NULLIF($7, '')
 				WHERE NOT EXISTS (SELECT 1 FROM mom_items WHERE mom_id = $1 AND type = 'decision'
 				                  AND lower(title) = lower($4))`,
-				momID, versionID, ref.projectID, d.Title, d.Reason, d.ConflictsWithID); err != nil {
+				momID, versionID, ref.projectID, d.Title, d.Reason, d.ConflictsWithID, d.Quote); err != nil {
 				return err
 			}
 		}
@@ -204,10 +205,10 @@ func (h *Handler) AnalyzeMom(c *fiber.Ctx) error {
 				due = &d
 			}
 			if _, err := tx.Exec(ctx, `
-				INSERT INTO mom_items (mom_id, mom_version_id, project_id, type, title, assignee_id, assignee_name, due_date, source)
-				SELECT $1, $2, $3, 'action', $4, $5, NULLIF($6, ''), $7::date, 'ai'
+				INSERT INTO mom_items (mom_id, mom_version_id, project_id, type, title, assignee_id, assignee_name, due_date, source, quote)
+				SELECT $1, $2, $3, 'action', $4, $5, NULLIF($6, ''), $7::date, 'ai', NULLIF($8, '')
 				WHERE NOT EXISTS (SELECT 1 FROM mom_items WHERE mom_id = $1 AND type = 'action' AND lower(title) = lower($4))`,
-				momID, versionID, ref.projectID, t.Task, assignee, name, due); err != nil {
+				momID, versionID, ref.projectID, t.Task, assignee, name, due, t.Quote); err != nil {
 				return err
 			}
 		}
@@ -371,7 +372,7 @@ func (h *Handler) queryAnalysis(ctx context.Context, momID int64) (*MomAnalysis,
 	rows, err := h.db.Query(ctx, `
 		SELECT CASE WHEN i.type = 'action' THEN 'task' ELSE i.type END, i.uid::text, i.title,
 		       COALESCE(i.reason, ''), COALESCE(i.url, ''), i.status, i.source,
-		       old.uid::text, old.title, u.name, i.verified_at,
+		       old.uid::text, old.title, u.name, i.verified_at, COALESCE(i.quote, ''),
 		       au.uid::text, COALESCE(au.name, i.assignee_name, ''), to_char(i.due_date, 'YYYY-MM-DD')
 		FROM mom_items i
 		LEFT JOIN mom_items old ON old.id = i.supersedes_id
@@ -386,7 +387,7 @@ func (h *Handler) queryAnalysis(ctx context.Context, momID int64) (*MomAnalysis,
 	for rows.Next() {
 		var it MomItem
 		if err := rows.Scan(&it.Type, &it.ID, &it.Title, &it.Reason, &it.URL, &it.Status, &it.Source,
-			&it.SupersedesID, &it.Supersedes, &it.VerifiedBy, &it.VerifiedAt,
+			&it.SupersedesID, &it.Supersedes, &it.VerifiedBy, &it.VerifiedAt, &it.Quote,
 			&it.AssigneeID, &it.AssigneeName, &it.DueDate); err != nil {
 			return nil, err
 		}

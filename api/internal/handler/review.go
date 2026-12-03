@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/jackc/pgx/v5"
@@ -25,6 +26,10 @@ type itemPatch struct {
 	SupersedesID *string `json:"supersedesId"`
 	// ClearSupersedes: hapus tautan "menggantikan" (JSON null tidak bisa dibedakan dari "tidak dikirim").
 	ClearSupersedes bool `json:"clearSupersedes"`
+	// Hanya task saran AI: PIC (UUID anggota, atau nama tamu kalau assigneeId kosong) dan tenggat.
+	AssigneeID   *string `json:"assigneeId"`
+	AssigneeName *string `json:"assigneeName"`
+	DueDate      *string `json:"dueDate"` // "YYYY-MM-DD", "" = hapus tenggat
 }
 
 // PATCH /mom-items/:id — PM proyek/Admin.
@@ -90,15 +95,49 @@ func (h *Handler) PatchMomItem(c *fiber.Ctx) error {
 		supersedes = &oldID
 	}
 
+	// PIC & tenggat task: hanya diubah kalau dikirim.
+	setPIC := itemType == "action" && (in.AssigneeID != nil || in.AssigneeName != nil)
+	var picID *int64
+	var picName *string
+	if setPIC {
+		if in.AssigneeID != nil && *in.AssigneeID != "" {
+			id, err := h.lookupID(ctx, entUser, *in.AssigneeID)
+			if err != nil {
+				return err
+			}
+			picID = &id
+		} else if in.AssigneeName != nil {
+			n := strings.Join(strings.Fields(*in.AssigneeName), " ")
+			if r := []rune(n); len(r) > 80 {
+				n = string(r[:80])
+			}
+			if n != "" {
+				picName = &n
+			}
+		}
+	}
+	setDue := itemType == "action" && in.DueDate != nil
+	var due *string
+	if setDue && *in.DueDate != "" {
+		if _, err := time.Parse("2006-01-02", *in.DueDate); err != nil {
+			return fiber.NewError(fiber.StatusBadRequest, "Tenggat tidak valid")
+		}
+		due = in.DueDate
+	}
+
 	if _, err := h.db.Exec(ctx, `
 		UPDATE mom_items SET
 		  status        = COALESCE($2, status),
 		  title         = COALESCE($3, title),
 		  reason        = CASE WHEN $4::text IS NULL THEN reason ELSE NULLIF($4, '') END,
 		  url           = COALESCE($5, url),
-		  supersedes_id = CASE WHEN $7 THEN NULL ELSE COALESCE($6, supersedes_id) END
+		  supersedes_id = CASE WHEN $7 THEN NULL ELSE COALESCE($6, supersedes_id) END,
+		  assignee_id   = CASE WHEN $8 THEN $9 ELSE assignee_id END,
+		  assignee_name = CASE WHEN $8 THEN $10 ELSE assignee_name END,
+		  due_date      = CASE WHEN $11 THEN $12::date ELSE due_date END
 		WHERE id = $1`,
-		itemID, in.Status, in.Title, in.Reason, in.URL, supersedes, in.ClearSupersedes); err != nil {
+		itemID, in.Status, in.Title, in.Reason, in.URL, supersedes, in.ClearSupersedes,
+		setPIC, picID, picName, setDue, due); err != nil {
 		return err
 	}
 	return h.respondAnalysis(c, momID)

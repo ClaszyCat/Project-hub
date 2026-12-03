@@ -10,7 +10,7 @@ import (
 )
 
 // PromptVersion disimpan di ai_runs supaya hasil antar versi prompt bisa dibandingkan.
-const PromptVersion = "v2" // v2: satu analisis = template (judul, Scope of Work) + keputusan + link
+const PromptVersion = "v3" // v2: satu analisis = template (judul, Scope of Work) + keputusan + link
 
 type PastDecision struct {
 	ID       int64
@@ -42,6 +42,7 @@ type Decision struct {
 	Title           string `json:"title"`
 	Reason          string `json:"reason"`
 	ConflictsWithID *int64 `json:"conflictsWithId"`
+	Quote           string `json:"quote"` // kutipan singkat transkrip yang jadi dasar
 }
 
 type Reference struct {
@@ -136,6 +137,7 @@ func parse(raw string, past []PastDecision) (Output, error) {
 		if d.Title == "" {
 			continue
 		}
+		d.Quote = clipQuote(d.Quote)
 		if d.ConflictsWithID != nil && !pastIDs[*d.ConflictsWithID] {
 			d.ConflictsWithID = nil // jangan percaya ID yang tidak kita kirim
 		}
@@ -202,4 +204,14 @@ func mockAnalyze(in Input) Output {
 		}
 	}
 	return out
+}
+
+// clipQuote: kutipan transkrip dirapikan (spasi) dan dibatasi 200 karakter.
+func clipQuote(q string) string {
+	q = strings.Join(strings.Fields(q), " ")
+	q = strings.Trim(q, `"“”'`)
+	if r := []rune(q); len(r) > 200 {
+		q = string(r[:200]) + "…"
+	}
+	return q
 }

@@ -5,6 +5,7 @@ import {
 import type { Profile, ProfileInput } from '../api/types'
 import { fieldClass } from '../components/Modal'
 import Dropdown from '../components/Dropdown'
+import DatePicker from '../components/DatePicker'
 
 const NONE = '__none'
 import { Avatar, Button, Card, ErrorBox, Spinner } from '../components/ui'
@@ -133,11 +134,11 @@ function ProfileForm({ p }: { p: Profile }) {
             <input className={readonlyClass} value={p.email} readOnly title="Email tidak dapat diubah" />
           </label>
 
-          <label className="block">
+          <div className="block">
             <Label>Tanggal lahir</Label>
-            <input type="date" className={fieldClass} value={birthDate} max={new Date().toISOString().slice(0, 10)}
-              onChange={(e) => setBirthDate(e.target.value)} />
-          </label>
+            <DatePicker label="Tanggal lahir" value={birthDate} max={new Date().toISOString().slice(0, 10)}
+              onChange={(v) => { setBirthDate(v ?? ''); setSaved(false) }} />
+          </div>
           <label className="block">
             <Label locked={!isAdmin}>ID Pegawai</Label>
             <input className={isAdmin ? fieldClass : readonlyClass} value={isAdmin ? employeeId : p.employeeId ?? '—'}

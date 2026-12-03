@@ -14,6 +14,7 @@ import MemberMultiSelect from '../../components/MemberMultiSelect'
 import PhotoAttachments from '../../components/PhotoAttachments'
 import ShareMomModal from '../../components/ShareMomModal'
 import AutoTextarea from '../../components/AutoTextarea'
+import DatePicker from '../../components/DatePicker'
 import { appendBullets, buildShareText, docToText } from '../../lib/momShare'
 
 export type MomVariant = 'page' | 'peek'
@@ -297,8 +298,8 @@ function MomForm({
                   placeholder="mis. Feedback Klien Card Intelligence" />
               </Labeled>
               <Labeled label="Tanggal meeting">
-                <input type="date" className={fieldClass} value={meetingDate}
-                  onChange={(e) => setMeetingDate(e.target.value)} required />
+                <DatePicker label="Tanggal meeting" value={meetingDate} required
+                  onChange={(v) => v && setMeetingDate(v)} />
               </Labeled>
             </div>
 
@@ -341,10 +342,10 @@ function MomForm({
                             title="Bukan anggota proyek">tamu</span>
                         )}
                       </div>
-                      <input type="date" aria-label={`Tenggat task ${letter}`}
-                        className={`${fieldClass} min-w-0 md:order-4 ${r.task && !r.dueDate ? 'border-warn' : ''}`}
+                      <DatePicker label={`Tenggat task ${letter}`} placeholder="Tenggat"
+                        className="min-w-0 md:order-4" warn={!!r.task && !r.dueDate}
                         title={r.task && !r.dueDate ? 'Task belum punya tenggat' : undefined}
-                        value={r.dueDate ?? ''} onChange={(e) => setSowRow(i, { dueDate: e.target.value || null })} />
+                        value={r.dueDate} onChange={(v) => setSowRow(i, { dueDate: v })} />
                     </div>
                   </div>
                 )

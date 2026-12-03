@@ -390,7 +390,7 @@ function MomForm({
             <div className="border-t border-line p-3">{suggestionPanel(true)}</div>
           </details>
         ) : (
-          <div className="order-2 min-w-0 xl:sticky xl:top-[84px] xl:row-span-2 xl:self-start">{suggestionPanel(false)}</div>
+          <div className="order-2 min-w-0 xl:sticky xl:top-[84px] xl:self-start">{suggestionPanel(false)}</div>
         )}
       </div>
 

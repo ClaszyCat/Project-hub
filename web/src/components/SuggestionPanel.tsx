@@ -171,7 +171,7 @@ export default function SuggestionPanel({
         <span className="flex-1" />
         {hasSuggestions && !analyzing && <Pill>{nChecked} dipilih</Pill>}
       </div>
-      <div className={`relative min-w-0 ${embedded ? 'px-5 py-[18px]' : 'min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 py-[18px]'}`}>{body}</div>
+      <div className={`relative min-w-0 px-5 py-[18px] ${embedded ? '' : 'xl:min-h-0 xl:flex-1 xl:overflow-y-auto xl:overflow-x-hidden xl:overscroll-contain'}`}>{body}</div>
       {(hasSuggestions || run) && !analyzing && (
         <div className="shrink-0 border-t border-line px-6 py-4">
           {hasSuggestions && (

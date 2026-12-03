@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { useMomAnalysis, usePatchItem } from '../api/hooks'
 import type { AIWarning, ItemPatch, MomAnalysis, MomDetail, MomItem, ProjectDetail, WarningType } from '../api/types'
 import { longDate, timeAgo } from '../lib/format'
@@ -20,6 +20,8 @@ export interface AppliedSuggestions {
   tasks: MomItem[]
   decisions: MomItem[]
   links: MomItem[]
+  /** Hal yang dibahas di transkrip tapi belum ada di MoM; disetujui = ditambahkan ke Catatan */
+  notes: MomItem[]
   analysis: MomAnalysis
 }
 
@@ -32,7 +34,7 @@ const verdictOf = (i: MomItem): Verdict => (i.status === 'rejected' ? 'rejected'
  * (task ke Scope of Work, keputusan ke Catatan, link ke File tambahan); Simpan menerbitkan MoM.
  */
 export default function SuggestionPanel({
-  mom, project, analyzing, analyzeError, onAnalyze, canAnalyze, analyzeHint, onApply, embedded,
+  mom, project, analyzing, analyzeError, onAnalyze, canAnalyze, analyzeHint, onApply, onSetDue, embedded,
 }: {
   mom?: MomDetail
   project: ProjectDetail
@@ -42,6 +44,8 @@ export default function SuggestionPanel({
   canAnalyze: boolean
   analyzeHint?: string
   onApply: (s: AppliedSuggestions) => void
+  /** Atur tenggat task di Scope of Work pada form (peringatan "Task tanpa tenggat"). Mengembalikan false kalau task tidak ditemukan. */
+  onSetDue?: (task: string, due: string) => boolean
   embedded?: boolean
 }) {
   const momId = mom?.id ?? ''
@@ -49,20 +53,44 @@ export default function SuggestionPanel({
   const patch = usePatchItem(momId, mom?.projectId ?? '')
   const [titleVerdict, setTitleVerdict] = useState<Verdict>('pending')
   const [busyId, setBusyId] = useState<string | null>(null)
+  // Keputusan PM atas peringatan "Task tanpa tenggat" (per teks task); disimpan di layar saja.
+  const [dueVerdict, setDueVerdict] = useState<Record<string, Verdict>>({})
 
   // Hanya saran AI yang masih bisa direview di sini (yang sudah terverifikasi = MoM sudah terbit).
   const items = useMemo(() => (data?.items ?? []).filter((i) => i.source === 'ai' && i.status !== 'verified'), [data])
   const tasks = items.filter((i) => i.type === 'task')
-  const decisions = items.filter((i) => i.type === 'decision')
+  const allDecisions = items.filter((i) => i.type === 'decision')
   const links = items.filter((i) => i.type === 'reference')
+  const notes = items.filter((i) => i.type === 'note')
+  // Task tanpa tenggat: dicocokkan ke kartu task (kalau ada) supaya peringatannya tampil di kartu itu.
+  const warnings = (data?.warnings ?? []).filter((w) => w.type !== 'missing_from_mom' || !notes.length)
+  const isNoDue = (w: AIWarning) => w.type === 'no_due_date'
+  const sowWarnings = warnings.filter(isNoDue)
+  // Peringatan keputusan (tanpa alasan / bertentangan) menempel ke kartu keputusannya, yang dipindah ke
+  // "Perlu perhatian". Pasangan dicocokkan sekali per analisis supaya tetap menempel walau judulnya diedit.
+  const run = data?.lastRun
+  const pairs = useRef<{ run?: string; byItem: Map<string, AIWarning[]>; used: Set<string> }>({ byItem: new Map(), used: new Set() })
+  if (pairs.current.run !== run?.createdAt) pairs.current = { run: run?.createdAt, byItem: new Map(), used: new Set() }
+  const wKey = (w: AIWarning) => `${w.type}|${w.ref}`
+  for (const w of warnings) {
+    if ((w.type !== 'no_reason' && w.type !== 'conflict') || pairs.current.used.has(wKey(w))) continue
+    const d = allDecisions.find((x) => x.title.trim().toLowerCase() === w.ref.trim().toLowerCase())
+    if (!d) continue
+    pairs.current.byItem.set(d.id, [...(pairs.current.byItem.get(d.id) ?? []), w])
+    pairs.current.used.add(wKey(w))
+  }
+  const flagged = allDecisions.filter((d) => pairs.current.byItem.has(d.id))
+  const decisions = allDecisions.filter((d) => !pairs.current.byItem.has(d.id))
+  const otherWarnings = warnings.filter((w) => !isNoDue(w) && !pairs.current.used.has(wKey(w)))
   const title = data?.suggestedTitle ?? ''
   const showTitle = !!title && !!mom && mom.title !== title
   const titlePending = showTitle && titleVerdict === 'pending'
 
   const count = { approved: 0, rejected: 0, pending: 0 }
   for (const i of items) count[verdictOf(i)]++
+  for (const w of sowWarnings) count[dueVerdict[w.ref] ?? 'pending']++
   if (showTitle) count[titleVerdict]++
-  const hasSuggestions = items.length > 0 || showTitle
+  const hasSuggestions = items.length > 0 || showTitle || sowWarnings.length > 0
 
   const setVerdict = async (it: MomItem, status: 'approved' | 'rejected' | 'suggested', extra: ItemPatch = {}) => {
     if (!data) return
@@ -77,6 +105,7 @@ export default function SuggestionPanel({
           tasks: item.type === 'task' ? [item] : [],
           decisions: item.type === 'decision' ? [item] : [],
           links: item.type === 'reference' ? [item] : [],
+          notes: item.type === 'note' ? [item] : [],
           analysis: fresh,
         })
       }
@@ -93,19 +122,22 @@ export default function SuggestionPanel({
       let fresh: MomAnalysis = data
       for (const i of pending) fresh = await patch.mutateAsync({ id: i.id, patch: { status: 'approved' } })
       const pick = (t: MomItem['type']) => fresh.items.filter((x) => x.type === t && pending.some((p) => p.id === x.id))
-      onApply({ title: titlePending ? title : null, tasks: pick('task'), decisions: pick('decision'), links: pick('reference'), analysis: fresh })
+      onApply({ title: titlePending ? title : null, tasks: pick('task'), decisions: pick('decision'), links: pick('reference'), notes: pick('note'), analysis: fresh })
       if (titlePending) setTitleVerdict('approved')
     } finally {
       setBusyId(null)
     }
   }
 
-  const run = data?.lastRun
+  const decisionSub = (d: MomItem) => <>
+    <span className={d.reason ? '' : 'text-warn'}>{d.reason ? `Alasan: ${d.reason}` : 'Alasan tidak disebut'}</span>
+    {d.supersedes && <span className="block text-bad">Menggantikan “{d.supersedes}”</span>}
+  </>
 
   const body = analyzing ? (
     <div className="flex flex-col items-center gap-3 py-10 text-sm text-ink2">
       <Spinner />Membaca transkrip…
-      <span className="text-[12px] text-ink3">Bisa sampai 30 detik.</span>
+      <span className="text-[12px] text-ink3">Biasanya 15–60 detik, tergantung panjang transkrip.</span>
     </div>
   ) : isLoading && mom ? (
     <div className="grid place-items-center py-10"><Spinner /></div>
@@ -132,20 +164,40 @@ export default function SuggestionPanel({
         </p>
       )}
 
-      {data!.warnings.length > 0 && (
-        <details className="group mb-4" open={data!.warnings.length <= 2}>
-          <summary className="mb-2 flex cursor-pointer list-none items-center gap-2 text-[11.5px] uppercase tracking-[0.16em] text-ink2">
-            <span className="h-2 w-2 rounded-full bg-warn" aria-hidden />Perlu perhatian · {data!.warnings.length}
-            <span className="ml-auto text-[11px] normal-case tracking-normal text-ink3 group-open:hidden">Lihat</span>
-          </summary>
-          {data!.warnings.map((w, i) => <WarningRow key={i} w={w} />)}
-        </details>
+      {(notes.length + flagged.length + otherWarnings.length + sowWarnings.length > 0) && (
+        <Section label="Perlu perhatian" dot="bg-warn" n={notes.length + flagged.length + otherWarnings.length + sowWarnings.length}>
+          {/* Keputusan bertentangan / tanpa alasan: Setujui = terima apa adanya, Edit = isi alasan, Tolak = buang */}
+          {flagged.map((d) => {
+            const ws = pairs.current.byItem.get(d.id) ?? []
+            const conflict = ws.find((w) => w.type === 'conflict')
+            return (
+              <ItemCard key={d.id} it={d} project={project} busy={busyId === d.id || busyId === 'all'}
+                kind={<span className="flex flex-wrap gap-1.5">{ws.map((w) => <KindLabel key={w.type} w={w.type} />)}</span>}
+                sub={<>{decisionSub(d)}{conflict && <span className="mt-1 block text-ink2">{conflict.message}</span>}</>}
+                onVerdict={(s, extra) => setVerdict(d, s, extra)} />
+            )
+          })}
+          {/* Dibahas di transkrip tapi belum ada di MoM: Setujui = masuk Catatan */}
+          {notes.map((n) => (
+            <ItemCard key={n.id} it={n} project={project} busy={busyId === n.id || busyId === 'all'}
+              kind={<KindLabel w="missing_from_mom" />}
+              sub="Disetujui: ditambahkan ke Catatan MoM"
+              onVerdict={(s, extra) => setVerdict(n, s, extra)} />
+          ))}
+          {/* Task tanpa tenggat (task di Scope of Work): Setujui = biarkan, Edit = atur tenggat di form, Tolak = abaikan */}
+          {sowWarnings.map((w) => (
+            <DueCard key={`due-${w.ref}`} w={w} verdict={dueVerdict[w.ref] ?? 'pending'}
+              onVerdict={(v) => setDueVerdict((s) => ({ ...s, [w.ref]: v }))}
+              onSetDue={onSetDue} />
+          ))}
+          {otherWarnings.map((w, i) => <WarningRow key={`o-${i}`} w={w} />)}
+        </Section>
       )}
 
       {showTitle && (
         <Section label="Judul" dot="bg-ink2" n={1}>
           <ReviewCard verdict={titleVerdict} title={title} sub="Menggantikan judul MoM saat ini" busy={false}
-            onApprove={() => { setTitleVerdict('approved'); onApply({ title, tasks: [], decisions: [], links: [], analysis: data! }) }}
+            onApprove={() => { setTitleVerdict('approved'); onApply({ title, tasks: [], decisions: [], links: [], notes: [], analysis: data! }) }}
             onReject={() => setTitleVerdict('rejected')} onUndo={() => setTitleVerdict('pending')} />
         </Section>
       )}
@@ -154,10 +206,7 @@ export default function SuggestionPanel({
         <Section label="Keputusan" dot="bg-ok" n={decisions.length}>
           {decisions.map((d) => (
             <ItemCard key={d.id} it={d} project={project} busy={busyId === d.id || busyId === 'all'}
-              sub={<>
-                <span className={d.reason ? '' : 'text-warn'}>{d.reason ? `Alasan: ${d.reason}` : 'Alasan tidak disebut'}</span>
-                {d.supersedes && <span className="block text-bad">Menggantikan “{d.supersedes}”</span>}
-              </>}
+              sub={decisionSub(d)}
               onVerdict={(s, extra) => setVerdict(d, s, extra)} />
           ))}
         </Section>
@@ -247,9 +296,10 @@ const verdictBadge: Record<Exclude<Verdict, 'pending'>, { label: string; cls: st
 
 /** Kartu review: judul, keterangan, kutipan transkrip, lalu aksi di bawah (atau status kalau sudah diputuskan). */
 function ReviewCard({
-  verdict, title, sub, quote, busy, onApprove, onEdit, onReject, onUndo,
+  verdict, kind, title, sub, quote, busy, onApprove, onEdit, onReject, onUndo,
 }: {
   verdict: Verdict
+  kind?: ReactNode
   title: string
   sub?: ReactNode
   quote?: string
@@ -266,6 +316,7 @@ function ReviewCard({
     }`}>
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
+          {kind}
           <h5 className={`break-words text-[14.5px] font-medium leading-snug [overflow-wrap:anywhere] ${verdict === 'rejected' ? 'text-ink3' : 'text-ink'}`}>{title}</h5>
           {sub && <div className="mt-1 break-words text-[12.5px] leading-snug text-ink2 [overflow-wrap:anywhere]">{sub}</div>}
         </div>
@@ -306,11 +357,13 @@ function ReviewCard({
 
 /** Kartu saran AI dengan mode edit (judul, alasan/PIC/tenggat/URL), lalu Simpan & setujui. */
 function ItemCard({
-  it, project, sub, busy, onVerdict,
+  it, project, sub, kind, busy, onVerdict,
 }: {
   it: MomItem
   project: ProjectDetail
   sub: ReactNode
+  /** Label jenis di atas judul (mis. "Dibahas di transkrip, tidak ada di MoM") */
+  kind?: ReactNode
   busy: boolean
   onVerdict: (s: 'approved' | 'rejected' | 'suggested', extra?: ItemPatch) => void
 }) {
@@ -322,7 +375,7 @@ function ItemCard({
     )
   }
   return (
-    <ReviewCard verdict={verdictOf(it)} title={it.title} sub={sub} quote={it.quote} busy={busy}
+    <ReviewCard verdict={verdictOf(it)} kind={kind} title={it.title} sub={sub} quote={it.quote} busy={busy}
       onApprove={() => onVerdict('approved')} onEdit={() => setEditing(true)}
       onReject={() => onVerdict('rejected')} onUndo={() => onVerdict('suggested')} />
   )
@@ -360,7 +413,9 @@ function ItemEditor({
   return (
     <article className="rounded-2xl border border-ink2 bg-panel px-4 py-3.5">
       <label className="mb-2 block">
-        <span className="mb-1 block text-[12px] text-ink2">{it.type === 'task' ? 'Task' : it.type === 'reference' ? 'Label' : 'Keputusan'}</span>
+        <span className="mb-1 block text-[12px] text-ink2">
+          {it.type === 'task' ? 'Task' : it.type === 'reference' ? 'Label' : it.type === 'note' ? 'Catatan' : 'Keputusan'}
+        </span>
         <textarea rows={2} className={`${fieldClass} resize-y py-2 text-[13.5px] leading-snug`} value={title}
           onChange={(e) => setTitle(e.target.value)} autoFocus />
       </label>
@@ -401,7 +456,65 @@ function ItemEditor({
   )
 }
 
-function WarningRow({ w }: { w: AIWarning }) {
+/** Peringatan "Task tanpa tenggat": Setujui (biarkan tanpa tenggat), Edit (pilih tenggat, masuk ke form), Tolak (abaikan). */
+function DueCard({
+  w, verdict, onVerdict, onSetDue,
+}: {
+  w: AIWarning
+  verdict: Verdict
+  onVerdict: (v: Verdict) => void
+  onSetDue?: (task: string, due: string) => boolean
+}) {
+  const [editing, setEditing] = useState(false)
+  const [due, setDue] = useState<string | null>(null)
+  const [err, setErr] = useState('')
+  const [setTo, setSetTo] = useState<string | null>(null)
+  const pic = w.message.split(',')[0]
+  if (editing) {
+    return (
+      <article className="rounded-2xl border border-ink2 bg-panel px-4 py-3.5">
+        <KindLabel w="no_due_date" />
+        <h5 className="break-words text-[14.5px] font-medium leading-snug [overflow-wrap:anywhere]">{w.ref}</h5>
+        <div className="mt-1 text-[12.5px] text-ink2">PIC: {pic}</div>
+        <div className="mt-3">
+          <span className="mb-1 block text-[12px] text-ink2">Tenggat</span>
+          <DatePicker label="Tenggat" placeholder="Pilih tenggat" value={due} onChange={setDue} />
+        </div>
+        {err && <p className="mt-2 text-[12px] text-bad">{err}</p>}
+        <div className="mt-3 flex justify-end gap-2">
+          <Button type="button" size="sm" onClick={() => { setEditing(false); setErr('') }}>Batal</Button>
+          <Button type="button" size="sm" variant="dark" disabled={!due}
+            onClick={() => {
+              if (!due) return
+              if (onSetDue && !onSetDue(w.ref, due)) { setErr('Task ini tidak ditemukan di Scope of Work. Atur tenggatnya langsung di form.'); return }
+              setSetTo(due); onVerdict('approved'); setEditing(false); setErr('')
+            }}>
+            <IconCheck size={14} />Simpan & setujui
+          </Button>
+        </div>
+      </article>
+    )
+  }
+  return (
+    <ReviewCard verdict={verdict} kind={<KindLabel w="no_due_date" />} title={w.ref}
+      sub={<>PIC: {pic} · {setTo ? <span className="text-ok">tenggat {longDate(setTo)}</span> : <span className="text-warn">belum ada tenggat</span>}</>}
+      busy={false}
+      onApprove={() => onVerdict('approved')} onEdit={() => setEditing(true)}
+      onReject={() => onVerdict('rejected')} onUndo={() => { onVerdict('pending'); setSetTo(null) }} />
+  )
+}
+
+/** Label kecil berwarna untuk jenis peringatan, dipakai di atas judul kartu. */
+function KindLabel({ w }: { w: WarningType }) {
+  const s = warningStyle[w]
+  return (
+    <span className={`mb-1.5 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11.5px] font-medium ${s.cls}`}>
+      {s.icon}{s.title}
+    </span>
+  )
+}
+
+function WarningRow({ w, hint }: { w: AIWarning; hint?: string }) {
   const s = warningStyle[w.type] ?? warningStyle.no_reason
   return (
     <div className={`mb-2 flex gap-2.5 rounded-[14px] px-3.5 py-3 ${s.cls}`}>
@@ -410,6 +523,7 @@ function WarningRow({ w }: { w: AIWarning }) {
         <b className="block text-[13.5px] font-medium">{s.title}</b>
         <small className="block text-[12.5px] text-ink2">{w.message}</small>
         {w.type === 'missing_from_mom' && w.ref && <small className="mt-1 block font-mono text-[11.5px] text-ink3">{w.ref}</small>}
+        {hint && <small className="mt-1 block text-[12px] text-ink2">{hint}</small>}
       </div>
     </div>
   )

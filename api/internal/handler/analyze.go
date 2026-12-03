@@ -17,7 +17,9 @@ import (
 )
 
 const (
-	analyzeTimeout    = 30 * time.Second
+	// Satu analisis menghasilkan judul, Scope of Work, keputusan, catatan, dan kutipan sekaligus;
+	// transkrip panjang bisa butuh lebih dari 30 detik.
+	analyzeTimeout    = 90 * time.Second
 	pastDecisionLimit = 30
 )
 
@@ -144,7 +146,7 @@ func (h *Handler) AnalyzeMom(c *fiber.Ctx) error {
 		msg := aiErr.Error()
 		switch {
 		case errors.Is(aiCtx.Err(), context.DeadlineExceeded):
-			msg = "AI tidak merespons dalam 30 detik"
+			msg = fmt.Sprintf("AI tidak merespons dalam %d detik", int(analyzeTimeout.Seconds()))
 		case strings.Contains(msg, "HTTP 401"), strings.Contains(msg, "HTTP 403"):
 			msg = "server AI menolak API key (kosong atau salah). Admin bisa memperbaikinya di Pengaturan"
 		}
@@ -209,6 +211,19 @@ func (h *Handler) AnalyzeMom(c *fiber.Ctx) error {
 				SELECT $1, $2, $3, 'action', $4, $5, NULLIF($6, ''), $7::date, 'ai', NULLIF($8, '')
 				WHERE NOT EXISTS (SELECT 1 FROM mom_items WHERE mom_id = $1 AND type = 'action' AND lower(title) = lower($4))`,
 				momID, versionID, ref.projectID, t.Task, assignee, name, due, t.Quote); err != nil {
+				return err
+			}
+		}
+		// "Dibahas di transkrip, tidak ada di MoM" jadi saran catatan yang bisa disetujui/diedit/ditolak.
+		for _, w := range out.Warnings {
+			if w.Type != "missing_from_mom" {
+				continue
+			}
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO mom_items (mom_id, mom_version_id, project_id, type, title, source, quote)
+				SELECT $1, $2, $3, 'note', $4, 'ai', NULLIF($5, '')
+				WHERE NOT EXISTS (SELECT 1 FROM mom_items WHERE mom_id = $1 AND type = 'note' AND lower(title) = lower($4))`,
+				momID, versionID, ref.projectID, w.Message, w.Ref); err != nil {
 				return err
 			}
 		}
@@ -378,8 +393,8 @@ func (h *Handler) queryAnalysis(ctx context.Context, momID int64) (*MomAnalysis,
 		LEFT JOIN mom_items old ON old.id = i.supersedes_id
 		LEFT JOIN users u ON u.id = i.verified_by
 		LEFT JOIN users au ON au.id = i.assignee_id
-		WHERE i.mom_id = $1 AND (i.type IN ('decision', 'reference') OR (i.type = 'action' AND i.source = 'ai'))
-		ORDER BY CASE i.type WHEN 'action' THEN 0 WHEN 'decision' THEN 1 ELSE 2 END, i.id`, momID)
+		WHERE i.mom_id = $1 AND (i.type IN ('decision', 'reference', 'note') OR (i.type = 'action' AND i.source = 'ai'))
+		ORDER BY CASE i.type WHEN 'action' THEN 0 WHEN 'decision' THEN 1 WHEN 'note' THEN 2 ELSE 3 END, i.id`, momID)
 	if err != nil {
 		return nil, err
 	}

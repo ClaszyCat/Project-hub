@@ -201,7 +201,8 @@ export type ItemStatus = 'suggested' | 'approved' | 'verified' | 'rejected'
 export interface MomItem {
   id: string
   /** task = saran Scope of Work dari AI */
-  type: 'decision' | 'reference' | 'task'
+  /** task = saran Scope of Work dari AI, note = dibahas di transkrip tapi belum ada di MoM */
+  type: 'decision' | 'reference' | 'task' | 'note'
   title: string
   reason: string
   url: string

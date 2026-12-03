@@ -223,7 +223,7 @@ function MomForm({
   const extractedFor = useRef<string | null>(null)
 
   // Langkah 3 ke 4: saran yang disetujui masuk ke form; PM mengedit di form lalu Simpan.
-  const applySuggestions = ({ title: t, tasks, decisions, links: picked, analysis }: AppliedSuggestions) => {
+  const applySuggestions = ({ title: t, tasks, decisions, links: picked, notes, analysis }: AppliedSuggestions) => {
     if (t) setTitle(t)
     const runKey = analysis.lastRun?.createdAt ?? 'run'
     if (extractedFor.current !== runKey) {
@@ -244,13 +244,16 @@ function MomForm({
         return [...kept, ...fresh.map((x) => ({ assigneeId: x.assigneeId ?? null, assigneeName: x.assigneeName ?? '', task: x.title, dueDate: x.dueDate ?? null }))]
       })
     }
-    if (decisions.length) {
-      const existing = docToText(noteDoc).toLowerCase()
-      const fresh = decisions.filter((x) => !existing.includes(x.title.trim().toLowerCase()))
-      if (fresh.length) {
-        setNoteDoc((d) => appendBullets(d, fresh.map((x) => (x.reason ? `${x.title}. Alasan: ${x.reason}` : x.title))))
-        setNoteKey((k) => k + 1)
-      }
+    // Keputusan & catatan dari transkrip masuk ke Catatan (tanpa duplikat).
+    const existing = docToText(noteDoc).toLowerCase()
+    const freshLines = [
+      ...decisions.filter((x) => !existing.includes(x.title.trim().toLowerCase()))
+        .map((x) => (x.reason ? `${x.title}. Alasan: ${x.reason}` : x.title)),
+      ...notes.filter((x) => !existing.includes(x.title.trim().toLowerCase())).map((x) => x.title),
+    ]
+    if (freshLines.length) {
+      setNoteDoc((d) => appendBullets(d, freshLines))
+      setNoteKey((k) => k + 1)
     }
     if (picked.length) {
       setLinks((ls) => [
@@ -258,13 +261,23 @@ function MomForm({
         ...picked.filter((x) => !ls.some((l) => l.url === x.url)).map((x) => ({ label: x.title === x.url ? '' : x.title, url: x.url })),
       ])
     }
-    const parts = [t && 'Judul', tasks.length && `${tasks.length} task`, decisions.length && `${decisions.length} keputusan`, picked.length && `${picked.length} link`].filter(Boolean)
+    const parts = [t && 'Judul', tasks.length && `${tasks.length} task`, decisions.length && `${decisions.length} keputusan`,
+      notes.length && `${notes.length} catatan`, picked.length && `${picked.length} link`].filter(Boolean)
     setAppliedInfo(`${parts.join(', ')} masuk ke MoM. Edit seperlunya, lalu klik Simpan.`)
+  }
+
+  // Peringatan "Task tanpa tenggat" di panel: isi tenggat baris Scope of Work yang teksnya sama.
+  const setDueFor = (task: string, due: string) => {
+    const key = task.trim().toLowerCase()
+    if (!sow.some((r) => r.task.trim().toLowerCase() === key)) return false
+    setSow((rows) => rows.map((r) => (r.task.trim().toLowerCase() === key ? { ...r, dueDate: due } : r)))
+    setAppliedInfo(`Tenggat "${task}" diatur ke ${longDate(due)}. Klik Simpan untuk menyimpan.`)
+    return true
   }
 
   const suggestionPanel = (embedded: boolean) => (
     <SuggestionPanel mom={mom} project={project} embedded={embedded} analyzing={analyzing} analyzeError={analyzeError}
-      onAnalyze={runAnalysis} canAnalyze={canAnalyze} analyzeHint={analyzeHint} onApply={applySuggestions} />
+      onAnalyze={runAnalysis} canAnalyze={canAnalyze} analyzeHint={analyzeHint} onApply={applySuggestions} onSetDue={setDueFor} />
   )
 
   const shareText = buildShareText({

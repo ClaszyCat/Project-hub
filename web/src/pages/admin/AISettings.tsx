@@ -333,7 +333,7 @@ function SevenDayCard({ stats }: { stats?: AIRunStats }) {
           <span>Rata-rata lama (sukses)</span>
           <span className="tabular-nums text-ink">{fmtMs(stats?.avgLatencyMs)} / batas {fmtMs(stats?.timeoutMs)}</span>
         </div>
-        {/* Meter terhadap batas timeout 30 detik */}
+        {/* Meter terhadap batas timeout analisis */}
         <div className="h-2 overflow-hidden rounded-full bg-soft" role="meter" aria-valuemin={0}
           aria-valuemax={stats?.timeoutMs ?? 30000} aria-valuenow={stats?.avgLatencyMs ?? 0} aria-label="Rata-rata lama analisis">
           <div className={`h-full rounded-full ${avgPct > 66 ? 'bg-warn' : 'bg-ink'}`} style={{ width: `${avgPct}%` }} />

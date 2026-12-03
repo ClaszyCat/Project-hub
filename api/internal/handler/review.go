@@ -241,7 +241,7 @@ func (h *Handler) PublishMom(c *fiber.Ctx) error {
 		}
 		if _, err := tx.Exec(ctx, `
 			UPDATE mom_items SET status = 'verified', verified_by = $2, verified_at = now()
-			WHERE mom_id = $1 AND status = 'approved' AND type IN ('decision', 'reference')`, momID, uid); err != nil {
+			WHERE mom_id = $1 AND status = 'approved' AND type IN ('decision', 'reference', 'note')`, momID, uid); err != nil {
 			return err
 		}
 		if err := syncSowItems(ctx, tx, momID, uid); err != nil {

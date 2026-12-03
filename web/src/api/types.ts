@@ -218,6 +218,8 @@ export interface MomItem {
   assigneeId?: string | null
   assigneeName?: string
   dueDate?: string | null
+  /** Saran yang perlu perhatian, mis. task dibahas di transkrip tapi belum ada di Scope of Work */
+  attention?: WarningType | null
 }
 
 export interface AIRunInfo {

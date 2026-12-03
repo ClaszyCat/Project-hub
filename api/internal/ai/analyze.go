@@ -7,10 +7,11 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // PromptVersion disimpan di ai_runs supaya hasil antar versi prompt bisa dibandingkan.
-const PromptVersion = "v3" // v2: satu analisis = template (judul, Scope of Work) + keputusan + link
+const PromptVersion = "v4" // v4: task yang terlewat di warnings punya assignee/task/dueDate // v2: satu analisis = template (judul, Scope of Work) + keputusan + link
 
 type PastDecision struct {
 	ID       int64
@@ -54,6 +55,10 @@ type Warning struct {
 	Type    string `json:"type"` // conflict | no_reason | no_due_date | missing_from_mom
 	Message string `json:"message"`
 	Ref     string `json:"ref"`
+	// Diisi kalau yang terlewat adalah tugas seseorang: jadi saran Scope of Work.
+	Assignee string `json:"assignee,omitempty"`
+	Task     string `json:"task,omitempty"`
+	DueDate  string `json:"dueDate,omitempty"`
 }
 
 type Output struct {
@@ -164,6 +169,13 @@ func parse(raw string, past []PastDecision) (Output, error) {
 		// no_due_date dihitung di Go dari data terstruktur (lebih andal).
 		if w.Type != "missing_from_mom" || w.Message == "" {
 			continue
+		}
+		w.Assignee, w.Task, w.DueDate = strings.TrimSpace(w.Assignee), strings.TrimSpace(w.Task), strings.TrimSpace(w.DueDate)
+		if _, err := time.Parse("2006-01-02", w.DueDate); err != nil {
+			w.DueDate = ""
+		}
+		if w.Task == "" {
+			w.Assignee, w.DueDate = "", ""
 		}
 		clean.Warnings = append(clean.Warnings, w)
 	}

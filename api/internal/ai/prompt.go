@@ -28,6 +28,7 @@ Isi:
    - quote: kutipan singkat (maks 1 kalimat) dari transkrip yang menjadi dasar keputusan ini, apa adanya. Kalau tidak ada, "".
 4. references: link file/dokumen yang disebut (Figma, Notion, Drive, dll). Hanya URL yang benar-benar tertulis. Jangan masukkan link rekaman Fathom.
 5. warnings: HANYA tipe "missing_from_mom", yaitu hal penting yang dibahas di TRANSKRIP tapi tidak ada di CATATAN PM/SCOPE OF WORK. message menjelaskan apa yang terlewat; ref = kutipan singkat (dengan timestamp kalau ada). Kalau tidak ada transkrip, [].
+   - Kalau yang terlewat adalah TUGAS seseorang, isi juga assignee, task, dan dueDate (aturan sama seperti scopeOfWork) supaya PM bisa langsung menambahkannya ke Scope of Work. Kalau bukan tugas, kosongkan ketiganya.
    (Peringatan konflik, keputusan tanpa alasan, dan task tanpa tenggat dihitung otomatis, jangan ditulis di warnings.)
 
 Balas HANYA dengan satu objek JSON, tanpa markdown:
@@ -36,7 +37,7 @@ Balas HANYA dengan satu objek JSON, tanpa markdown:
   "scopeOfWork": [{"assignee": "", "task": "", "dueDate": "", "quote": ""}],
   "decisions":  [{"title": "", "reason": "", "conflictsWithId": null, "quote": ""}],
   "references": [{"label": "", "url": ""}],
-  "warnings":   [{"type": "missing_from_mom", "message": "", "ref": ""}]
+  "warnings":   [{"type": "missing_from_mom", "message": "", "ref": "", "assignee": "", "task": "", "dueDate": ""}]
 }
 Kalau tidak ada isinya, pakai array kosong.`
 

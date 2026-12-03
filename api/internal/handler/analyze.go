@@ -8,6 +8,7 @@ import (
 	"log"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/jackc/pgx/v5"
@@ -40,6 +41,8 @@ type MomItem struct {
 	AssigneeID   *string `json:"assigneeId,omitempty"`
 	AssigneeName string  `json:"assigneeName,omitempty"`
 	DueDate      *string `json:"dueDate,omitempty"`
+	// Saran yang perlu perhatian khusus, mis. "missing_from_mom" (task dibahas di transkrip, belum di Scope of Work)
+	Attention *string `json:"attention"`
 }
 
 type AIRunInfo struct {
@@ -194,8 +197,20 @@ func (h *Handler) AnalyzeMom(c *fiber.Ctx) error {
 				return err
 			}
 		}
+		// Task yang juga disebut AI sebagai "terlewat" ditandai attention (tampil di Perlu perhatian),
+		// dan peringatannya tidak dibuat jadi saran kedua.
+		usedWarn := map[int]bool{}
 		// Saran Scope of Work: PIC dicocokkan ke anggota proyek; kalau tidak cocok, disimpan sebagai nama tamu.
 		for _, t := range out.ScopeOfWork {
+			var attention *string
+			for wi, w := range out.Warnings {
+				if !usedWarn[wi] && w.Task != "" && sameTask(t.Assignee, t.Task, w.Assignee, w.Task) {
+					usedWarn[wi] = true
+					a := "missing_from_mom"
+					attention = &a
+					break
+				}
+			}
 			var assignee *int64
 			name := t.Assignee
 			if i := ai.MatchMember(t.Assignee, memberNames); i >= 0 {
@@ -207,16 +222,37 @@ func (h *Handler) AnalyzeMom(c *fiber.Ctx) error {
 				due = &d
 			}
 			if _, err := tx.Exec(ctx, `
-				INSERT INTO mom_items (mom_id, mom_version_id, project_id, type, title, assignee_id, assignee_name, due_date, source, quote)
-				SELECT $1, $2, $3, 'action', $4, $5, NULLIF($6, ''), $7::date, 'ai', NULLIF($8, '')
+				INSERT INTO mom_items (mom_id, mom_version_id, project_id, type, title, assignee_id, assignee_name, due_date, source, quote, attention)
+				SELECT $1, $2, $3, 'action', $4, $5, NULLIF($6, ''), $7::date, 'ai', NULLIF($8, ''), $9
 				WHERE NOT EXISTS (SELECT 1 FROM mom_items WHERE mom_id = $1 AND type = 'action' AND lower(title) = lower($4))`,
-				momID, versionID, ref.projectID, t.Task, assignee, name, due, t.Quote); err != nil {
+				momID, versionID, ref.projectID, t.Task, assignee, name, due, t.Quote, attention); err != nil {
 				return err
 			}
 		}
 		// "Dibahas di transkrip, tidak ada di MoM" jadi saran catatan yang bisa disetujui/diedit/ditolak.
-		for _, w := range out.Warnings {
-			if w.Type != "missing_from_mom" {
+		// Kalau yang terlewat adalah tugas, jadi saran task (Setujui = masuk Scope of Work).
+		for wi, w := range out.Warnings {
+			if w.Type != "missing_from_mom" || usedWarn[wi] {
+				continue
+			}
+			if w.Task != "" {
+				var assignee *int64
+				name := w.Assignee
+				if i := ai.MatchMember(w.Assignee, memberNames); i >= 0 {
+					assignee, name = &memberIDs[i], memberNames[i]
+				}
+				var due *string
+				if w.DueDate != "" {
+					d := w.DueDate
+					due = &d
+				}
+				if _, err := tx.Exec(ctx, `
+					INSERT INTO mom_items (mom_id, mom_version_id, project_id, type, title, assignee_id, assignee_name, due_date, source, quote, attention)
+					SELECT $1, $2, $3, 'action', $4, $5, NULLIF($6, ''), $7::date, 'ai', NULLIF($8, ''), 'missing_from_mom'
+					WHERE NOT EXISTS (SELECT 1 FROM mom_items WHERE mom_id = $1 AND type = 'action' AND lower(title) = lower($4))`,
+					momID, versionID, ref.projectID, w.Task, assignee, name, due, w.Ref); err != nil {
+					return err
+				}
 				continue
 			}
 			if _, err := tx.Exec(ctx, `
@@ -388,7 +424,7 @@ func (h *Handler) queryAnalysis(ctx context.Context, momID int64) (*MomAnalysis,
 		SELECT CASE WHEN i.type = 'action' THEN 'task' ELSE i.type END, i.uid::text, i.title,
 		       COALESCE(i.reason, ''), COALESCE(i.url, ''), i.status, i.source,
 		       old.uid::text, old.title, u.name, i.verified_at, COALESCE(i.quote, ''),
-		       au.uid::text, COALESCE(au.name, i.assignee_name, ''), to_char(i.due_date, 'YYYY-MM-DD')
+		       au.uid::text, COALESCE(au.name, i.assignee_name, ''), to_char(i.due_date, 'YYYY-MM-DD'), i.attention
 		FROM mom_items i
 		LEFT JOIN mom_items old ON old.id = i.supersedes_id
 		LEFT JOIN users u ON u.id = i.verified_by
@@ -403,7 +439,7 @@ func (h *Handler) queryAnalysis(ctx context.Context, momID int64) (*MomAnalysis,
 		var it MomItem
 		if err := rows.Scan(&it.Type, &it.ID, &it.Title, &it.Reason, &it.URL, &it.Status, &it.Source,
 			&it.SupersedesID, &it.Supersedes, &it.VerifiedBy, &it.VerifiedAt, &it.Quote,
-			&it.AssigneeID, &it.AssigneeName, &it.DueDate); err != nil {
+			&it.AssigneeID, &it.AssigneeName, &it.DueDate, &it.Attention); err != nil {
 			return nil, err
 		}
 		a.Items = append(a.Items, it)
@@ -472,4 +508,36 @@ func (h *Handler) fillExtracted(ctx context.Context, momID int64, e *Extracted) 
 		}
 	}
 	return nil
+}
+
+// sameTask: PIC sama dan judul task mirip (sebagian besar kata sama), untuk mencocokkan
+// task "terlewat" dari peringatan AI dengan saran Scope of Work.
+func sameTask(a1, t1, a2, t2 string) bool {
+	if a1 != "" && a2 != "" && !strings.EqualFold(strings.Fields(a1+" x")[0], strings.Fields(a2+" x")[0]) {
+		return false
+	}
+	words := func(s string) map[string]bool {
+		m := map[string]bool{}
+		for _, w := range strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+			if len([]rune(w)) > 2 {
+				m[w] = true
+			}
+		}
+		return m
+	}
+	w1, w2 := words(t1), words(t2)
+	if len(w1) == 0 || len(w2) == 0 {
+		return false
+	}
+	common := 0
+	for w := range w1 {
+		if w2[w] {
+			common++
+		}
+	}
+	small := len(w1)
+	if len(w2) < small {
+		small = len(w2)
+	}
+	return float64(common) >= 0.6*float64(small)
 }

@@ -58,12 +58,18 @@ export default function SuggestionPanel({
 
   // Hanya saran AI yang masih bisa direview di sini (yang sudah terverifikasi = MoM sudah terbit).
   const items = useMemo(() => (data?.items ?? []).filter((i) => i.source === 'ai' && i.status !== 'verified'), [data])
-  const tasks = items.filter((i) => i.type === 'task')
+  // Task yang dibahas di transkrip tapi belum ada di Scope of Work tampil di "Perlu perhatian".
+  const attnTasks = items.filter((i) => i.type === 'task' && i.attention)
+  const tasks = items.filter((i) => i.type === 'task' && !i.attention)
   const allDecisions = items.filter((i) => i.type === 'decision')
   const links = items.filter((i) => i.type === 'reference')
   const notes = items.filter((i) => i.type === 'note')
   // Task tanpa tenggat: dicocokkan ke kartu task (kalau ada) supaya peringatannya tampil di kartu itu.
-  const warnings = (data?.warnings ?? []).filter((w) => w.type !== 'missing_from_mom' || !notes.length)
+  // Analisis baru menyimpan "missing_from_mom" sebagai saran (catatan/task). Analisis lama hanya punya
+  // peringatannya; itu tetap bisa disetujui (masuk Catatan) lewat MissingCard.
+  const converted = notes.length + attnTasks.length > 0
+  const warnings = (data?.warnings ?? []).filter((w) => w.type !== 'missing_from_mom' || !converted)
+  const missing = warnings.filter((w) => w.type === 'missing_from_mom')
   const isNoDue = (w: AIWarning) => w.type === 'no_due_date'
   const sowWarnings = warnings.filter(isNoDue)
   // Peringatan keputusan (tanpa alasan / bertentangan) menempel ke kartu keputusannya, yang dipindah ke
@@ -81,7 +87,8 @@ export default function SuggestionPanel({
   }
   const flagged = allDecisions.filter((d) => pairs.current.byItem.has(d.id))
   const decisions = allDecisions.filter((d) => !pairs.current.byItem.has(d.id))
-  const otherWarnings = warnings.filter((w) => !isNoDue(w) && !pairs.current.used.has(wKey(w)))
+  const otherWarnings = warnings.filter((w) => !isNoDue(w) && w.type !== 'missing_from_mom' && !pairs.current.used.has(wKey(w)))
+  const nAttention = notes.length + attnTasks.length + missing.length + flagged.length + otherWarnings.length + sowWarnings.length
   const title = data?.suggestedTitle ?? ''
   const showTitle = !!title && !!mom && mom.title !== title
   const titlePending = showTitle && titleVerdict === 'pending'
@@ -89,8 +96,9 @@ export default function SuggestionPanel({
   const count = { approved: 0, rejected: 0, pending: 0 }
   for (const i of items) count[verdictOf(i)]++
   for (const w of sowWarnings) count[dueVerdict[w.ref] ?? 'pending']++
+  for (const w of missing) count[dueVerdict[`miss|${w.ref}|${w.message}`] ?? 'pending']++
   if (showTitle) count[titleVerdict]++
-  const hasSuggestions = items.length > 0 || showTitle || sowWarnings.length > 0
+  const hasSuggestions = items.length > 0 || showTitle || sowWarnings.length > 0 || missing.length > 0
 
   const setVerdict = async (it: MomItem, status: 'approved' | 'rejected' | 'suggested', extra: ItemPatch = {}) => {
     if (!data) return
@@ -117,12 +125,14 @@ export default function SuggestionPanel({
   const approveAll = async () => {
     if (!data) return
     const pending = items.filter((i) => i.status === 'suggested')
+    const missPending = missing.filter((w) => (dueVerdict[`miss|${w.ref}|${w.message}`] ?? 'pending') === 'pending')
     setBusyId('all')
     try {
       let fresh: MomAnalysis = data
       for (const i of pending) fresh = await patch.mutateAsync({ id: i.id, patch: { status: 'approved' } })
       const pick = (t: MomItem['type']) => fresh.items.filter((x) => x.type === t && pending.some((p) => p.id === x.id))
-      onApply({ title: titlePending ? title : null, tasks: pick('task'), decisions: pick('decision'), links: pick('reference'), notes: pick('note'), analysis: fresh })
+      onApply({ title: titlePending ? title : null, tasks: pick('task'), decisions: pick('decision'), links: pick('reference'), notes: [...pick('note'), ...missPending.map((w) => noteItem(w.message))], analysis: fresh })
+      if (missPending.length) setDueVerdict((v) => ({ ...v, ...Object.fromEntries(missPending.map((w) => [`miss|${w.ref}|${w.message}`, 'approved' as Verdict])) }))
       if (titlePending) setTitleVerdict('approved')
     } finally {
       setBusyId(null)
@@ -132,6 +142,12 @@ export default function SuggestionPanel({
   const decisionSub = (d: MomItem) => <>
     <span className={d.reason ? '' : 'text-warn'}>{d.reason ? `Alasan: ${d.reason}` : 'Alasan tidak disebut'}</span>
     {d.supersedes && <span className="block text-bad">Menggantikan “{d.supersedes}”</span>}
+  </>
+
+  const taskSub = (t: MomItem) => <>
+    PIC: {t.assigneeName || 'belum ada'}{!t.assigneeId && t.assigneeName ? ' (tamu)' : ''}
+    {' · '}
+    <span className={t.dueDate ? '' : 'text-warn'}>{t.dueDate ? `tenggat ${longDate(t.dueDate)}` : 'tanpa tenggat'}</span>
   </>
 
   const body = analyzing ? (
@@ -164,8 +180,26 @@ export default function SuggestionPanel({
         </p>
       )}
 
-      {(notes.length + flagged.length + otherWarnings.length + sowWarnings.length > 0) && (
-        <Section label="Perlu perhatian" dot="bg-warn" n={notes.length + flagged.length + otherWarnings.length + sowWarnings.length}>
+      {nAttention > 0 && (
+        <Section label="Perlu perhatian" dot="bg-warn" n={nAttention}>
+          {/* Task dibahas di transkrip tapi belum ada di Scope of Work: Setujui = masuk Scope of Work */}
+          {attnTasks.map((t) => (
+            <ItemCard key={t.id} it={t} project={project} busy={busyId === t.id || busyId === 'all'}
+              kind={<KindLabel w="missing_from_mom" label="Task belum ada di Scope of Work" />}
+              sub={<>{taskSub(t)}<span className="block text-ink3">Disetujui: ditambahkan ke Scope of Work</span></>}
+              onVerdict={(s, extra) => setVerdict(t, s, extra)} />
+          ))}
+          {/* Peringatan dari analisis lama (belum jadi saran): Setujui = teksnya masuk Catatan */}
+          {missing.map((w) => {
+            const k = `miss|${w.ref}|${w.message}`
+            return (
+              <MissingCard key={k} w={w} verdict={dueVerdict[k] ?? 'pending'}
+                onVerdict={(v, text) => {
+                  setDueVerdict((s) => ({ ...s, [k]: v }))
+                  if (v === 'approved' && data) onApply({ title: null, tasks: [], decisions: [], links: [], notes: [noteItem(text ?? w.message)], analysis: data })
+                }} />
+            )
+          })}
           {/* Keputusan bertentangan / tanpa alasan: Setujui = terima apa adanya, Edit = isi alasan, Tolak = buang */}
           {flagged.map((d) => {
             const ws = pairs.current.byItem.get(d.id) ?? []
@@ -216,11 +250,7 @@ export default function SuggestionPanel({
         <Section label="Action item" dot="bg-warn" n={tasks.length}>
           {tasks.map((t) => (
             <ItemCard key={t.id} it={t} project={project} busy={busyId === t.id || busyId === 'all'}
-              sub={<>
-                PIC: {t.assigneeName || 'belum ada'}{!t.assigneeId && t.assigneeName ? ' (tamu)' : ''}
-                {' · '}
-                <span className={t.dueDate ? '' : 'text-warn'}>{t.dueDate ? `tenggat ${longDate(t.dueDate)}` : 'tanpa tenggat'}</span>
-              </>}
+              sub={taskSub(t)}
               onVerdict={(s, extra) => setVerdict(t, s, extra)} />
           ))}
         </Section>
@@ -505,12 +535,48 @@ function DueCard({
 }
 
 /** Label kecil berwarna untuk jenis peringatan, dipakai di atas judul kartu. */
-function KindLabel({ w }: { w: WarningType }) {
+function KindLabel({ w, label }: { w: WarningType; label?: string }) {
   const s = warningStyle[w]
   return (
     <span className={`mb-1.5 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11.5px] font-medium ${s.cls}`}>
-      {s.icon}{s.title}
+      {s.icon}{label ?? s.title}
     </span>
+  )
+}
+
+/** Catatan buatan (bukan dari server) untuk peringatan analisis lama yang disetujui ke Catatan. */
+const noteItem = (title: string): MomItem => ({
+  id: `local-${title}`, type: 'note', title, reason: '', url: '', status: 'approved', source: 'ai',
+  supersedesId: null, supersedes: null, verifiedBy: null, verifiedAt: null, quote: '',
+})
+
+/** Peringatan "Dibahas di transkrip" dari analisis lama: Setujui/Edit = masuk Catatan, Tolak = abaikan. */
+function MissingCard({ w, verdict, onVerdict }: { w: AIWarning; verdict: Verdict; onVerdict: (v: Verdict, text?: string) => void }) {
+  const [editing, setEditing] = useState(false)
+  const [text, setText] = useState(w.message)
+  if (editing) {
+    return (
+      <article className="rounded-2xl border border-ink2 bg-panel px-4 py-3.5">
+        <label className="block">
+          <span className="mb-1 block text-[12px] text-ink2">Catatan</span>
+          <textarea rows={3} className={`${fieldClass} resize-y py-2 text-[13.5px] leading-snug`} value={text}
+            onChange={(e) => setText(e.target.value)} autoFocus />
+        </label>
+        <div className="mt-3 flex justify-end gap-2">
+          <Button type="button" size="sm" onClick={() => setEditing(false)}>Batal</Button>
+          <Button type="button" size="sm" variant="dark" disabled={!text.trim()}
+            onClick={() => { onVerdict('approved', text.trim()); setEditing(false) }}>
+            <IconCheck size={14} />Simpan & setujui
+          </Button>
+        </div>
+      </article>
+    )
+  }
+  return (
+    <ReviewCard verdict={verdict} kind={<KindLabel w="missing_from_mom" />} title={text}
+      sub="Disetujui: ditambahkan ke Catatan MoM" quote={w.ref} busy={false}
+      onApprove={() => onVerdict('approved', text)} onEdit={() => setEditing(true)}
+      onReject={() => onVerdict('rejected')} onUndo={() => onVerdict('pending')} />
   )
 }
 

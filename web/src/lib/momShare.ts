@@ -41,8 +41,8 @@ function polite(name: string) {
 
 /**
  * Format pesan:
- *   1. Judul / 2. Scope of Work (dikelompokkan per PIC, nama ditulis sekali) / 3. Rekaman Fathom /
- *   4. File tambahan / 5. Catatan tambahan. Isi tiap bagian di baris sendiri supaya mudah dibaca di chat.
+ *   Judul (tanpa nomor), lalu 1. Scope of Work (dikelompokkan per PIC, nama ditulis sekali) /
+ *   2. Rekaman Fathom / 3. File tambahan / 4. Catatan tambahan. Isi tiap bagian di baris sendiri supaya mudah dibaca di chat.
  */
 export function buildShareText(m: ShareInput, now = new Date()): string {
   const out: string[] = []
@@ -53,7 +53,8 @@ export function buildShareText(m: ShareInput, now = new Date()): string {
   }
   out.push(`${greeting(now)} teams, izin share MoM dari meeting ${m.projectName} (${fullDate(m.meetingDate)}):`)
   out.push('')
-  section(1, 'Judul', [m.title.trim()].filter(Boolean))
+  // Judul langsung di bawah salam, tanpa nomor dan label
+  if (m.title.trim()) out.push(m.title.trim(), '')
 
   // Task dengan PIC yang sama dikelompokkan, urutan PIC mengikuti kemunculan pertama.
   const groups = new Map<string, { pic: string; tasks: string[] }>()
@@ -71,14 +72,14 @@ export function buildShareText(m: ShareInput, now = new Date()): string {
     sow.push(g.pic ? `${polite(g.pic)}:` : 'Belum ada PIC:')
     g.tasks.forEach((t, i) => sow.push(`${LETTERS[i] ?? i + 1}. ${t}`))
   })
-  section(2, 'Scope of Work', sow)
+  section(1, 'Scope of Work', sow)
 
-  section(3, 'Rekaman Fathom', [m.fathomUrl.trim()].filter(Boolean))
-  section(4, 'File tambahan', [
+  section(2, 'Rekaman Fathom', [m.fathomUrl.trim()].filter(Boolean))
+  section(3, 'File tambahan', [
     ...m.links.filter((l) => l.url.trim()).map((l) => (l.label.trim() && l.label.trim() !== l.url.trim() ? `- ${l.label.trim()}: ${l.url.trim()}` : `- ${l.url.trim()}`)),
     ...m.files.map((f) => `- ${f.filename}: ${f.url}`),
   ])
-  section(5, 'Catatan tambahan', m.note.split('\n').map((l) => l.trim()).filter(Boolean)
+  section(4, 'Catatan tambahan', m.note.split('\n').map((l) => l.trim()).filter(Boolean)
     .map((l) => (l.startsWith('- ') ? l : `- ${l}`)))
 
   out.push('Terima kasih.')

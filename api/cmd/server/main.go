@@ -82,6 +82,7 @@ func main() {
 	api.Post("/projects/:id/moms", auth, h.CreateMom)
 	api.Get("/moms/:id", auth, h.GetMom)
 	api.Put("/moms/:id", auth, h.UpdateMom)
+	api.Delete("/moms/:id", auth, h.DeleteMom)
 	api.Get("/moms/:id/attachments", auth, h.ListAttachments)
 	api.Post("/moms/:id/attachments", auth, h.UploadAttachment)
 	api.Get("/attachments/:id", auth, h.GetAttachment)

@@ -593,3 +593,63 @@ func linkKind(url string) string {
 	}
 	return "other"
 }
+
+// DELETE /moms/:id — PM proyek/Admin. Menghapus MoM (draf maupun terbit) beserta versinya, saran AI,
+// keputusan & action item dari MoM ini, link, dan lampiran (termasuk file di disk).
+// Keputusan di MoM lain yang menggantikan keputusan dari MoM ini tetap ada; tautan "menggantikan"-nya dilepas.
+func (h *Handler) DeleteMom(c *fiber.Ctx) error {
+	momID, err := h.momIDParam(c)
+	if err != nil {
+		return err
+	}
+	ref, err := h.loadMom(c, momID)
+	if err != nil {
+		return err
+	}
+	if !ref.access.CanManage() {
+		return fiber.NewError(fiber.StatusForbidden, "Hanya PM proyek atau Admin yang bisa menghapus MoM")
+	}
+	ctx := c.UserContext()
+	var files []string
+	err = pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM moms WHERE id = $1 FOR UPDATE`, momID); err != nil {
+			return err
+		}
+		// Path file dikumpulkan dulu; file dihapus setelah transaksi berhasil.
+		rows, err := tx.Query(ctx, `SELECT storage_path FROM mom_attachments WHERE mom_id = $1 AND storage_path IS NOT NULL`, momID)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var p string
+			if err := rows.Scan(&p); err != nil {
+				rows.Close()
+				return err
+			}
+			files = append(files, p)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		// Lepas tautan dari keputusan MoM lain yang menggantikan keputusan di MoM ini.
+		if _, err := tx.Exec(ctx, `
+			UPDATE mom_items SET supersedes_id = NULL
+			WHERE mom_id <> $1 AND supersedes_id IN (SELECT id FROM mom_items WHERE mom_id = $1)`, momID); err != nil {
+			return err
+		}
+		// Sisanya (versi, item, log AI, link, lampiran, komentar) terhapus lewat ON DELETE CASCADE.
+		if _, err := tx.Exec(ctx, `DELETE FROM moms WHERE id = $1`, momID); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE projects SET updated_at = now() WHERE id = $1`, ref.projectID)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	for _, f := range files {
+		h.removeUpload(f)
+	}
+	return c.SendStatus(fiber.StatusNoContent)
+}

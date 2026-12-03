@@ -66,7 +66,7 @@ export default function MeetingNotes() {
       </Card>
       <p className="mt-4 text-[12.5px] text-ink2">
         {canManage
-          ? 'Status MoM: Draf → Perlu review (sudah dianalisis AI) → Terbit (diverifikasi PM). Mengedit MoM yang sudah terbit membuat versi baru.'
+          ? 'Status MoM: Draf → Perlu review (sudah dianalisis AI) → Terbit (diverifikasi PM). Buka MoM untuk mengedit atau menghapusnya.'
           : 'Anda hanya melihat MoM yang sudah terbit.'}
       </p>
 

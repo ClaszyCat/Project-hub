@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { useAnalyzeMom, useAttachments, useMom, useProject, usePublishMom, useSaveMom } from '../../api/hooks'
+import { useAnalyzeMom, useAttachments, useDeleteMom, useMom, useProject, usePublishMom, useSaveMom } from '../../api/hooks'
+import { useDialog } from '../../components/ConfirmDialog'
 import { api } from '../../api/client'
 import type { MomDetail, MomInput, ProjectDetail, RichDoc, SowRow } from '../../api/types'
 import { fieldClass } from '../../components/Modal'
 import { Button, Card, ErrorBox, Pill, SectionLabel, Spinner } from '../../components/ui'
-import { IconExt, IconPlus, IconSend, IconVideo, IconX, LinkIcon } from '../../components/icons'
+import { IconExt, IconPlus, IconSend, IconTrash, IconVideo, IconX, LinkIcon } from '../../components/icons'
 import SuggestionPanel, { type AppliedSuggestions } from '../../components/SuggestionPanel'
 import { longDate, momStatusLabel, momStatusTone, timeAgo, todayYMD } from '../../lib/format'
 import Placeholder from '../Placeholder'
@@ -83,6 +84,29 @@ function MomForm({
   const save = useSaveMom(String(project.id), mom ? String(mom.id) : undefined)
   const analyze = useAnalyzeMom(mom?.id ?? '', String(project.id))
   const publish = usePublishMom(mom?.id ?? '', String(project.id))
+  const del = useDeleteMom(String(project.id))
+  const dialog = useDialog()
+
+  const removeMom = async () => {
+    if (!mom) return
+    const published = mom.status === 'published'
+    const ok = await dialog.confirm({
+      title: published ? 'Hapus MoM yang sudah terbit?' : 'Hapus draf MoM?',
+      message: published ? (
+        <>
+          <b className="font-medium text-ink">“{mom.title}”</b> akan dihapus permanen, termasuk keputusan di Decision History,
+          action item dari Scope of Work, link, dan foto/PDF-nya. Tindakan ini tidak bisa dibatalkan.
+        </>
+      ) : (
+        <><b className="font-medium text-ink">“{mom.title}”</b> beserta saran AI, link, dan foto/PDF-nya akan dihapus permanen.</>
+      ),
+      confirmLabel: 'Hapus MoM',
+    })
+    if (!ok) return
+    del.mutate(mom.id, {
+      onSuccess: () => navigate(`/proyek/${project.id}/mom`, { replace: true }),
+    })
+  }
   const [analyzing, setAnalyzing] = useState(false)
   const [analyzeError, setAnalyzeError] = useState<string>()
   const { data: files } = useAttachments(mom?.id)
@@ -256,14 +280,21 @@ function MomForm({
                 : autosave ? (dirty ? 'Ada perubahan…' : 'Draf tersimpan otomatis')
                 : ''}
             </span>
-            <Button type="submit" variant="dark" disabled={save.isPending || publish.isPending || analyzing}>
+            {mom && (
+              <Button type="button" onClick={removeMom} disabled={del.isPending || save.isPending || analyzing}
+                aria-label="Hapus MoM" title="Hapus MoM"
+                className="!px-3 text-ink2 hover:!border-bad hover:!bg-badbg hover:!text-bad">
+                <IconTrash size={16} /><span className="hidden sm:inline">{del.isPending ? 'Menghapus…' : 'Hapus'}</span>
+              </Button>
+            )}
+            <Button type="submit" variant="dark" disabled={save.isPending || publish.isPending || analyzing || del.isPending}>
               Simpan
             </Button>
           </div>
         }
       />
 
-      {(save.error ?? publish.error) && <div className="mb-[18px]"><ErrorBox message={(save.error ?? publish.error)!.message} /></div>}
+      {(save.error ?? publish.error ?? del.error) && <div className="mb-[18px]"><ErrorBox message={(save.error ?? publish.error ?? del.error)!.message} /></div>}
 
       <div className={peek ? 'flex flex-col gap-[18px]' : 'grid grid-cols-1 items-start gap-[18px] xl:grid-cols-[minmax(0,1fr)_400px] xl:gap-[22px]'}>
         <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-[18px]">

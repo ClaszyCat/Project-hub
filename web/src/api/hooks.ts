@@ -178,6 +178,21 @@ export function useAddItem(momId: string, projectId: string) {
     api<MomAnalysis>(`/moms/${momId}/items`, { method: 'POST', body: JSON.stringify(body) }))
 }
 
+/** Hapus MoM (PM proyek/Admin). Daftar MoM, keputusan, action item, dan ringkasan proyek ikut di-refresh. */
+export function useDeleteMom(projectId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (momId: string) => api<void>(`/moms/${momId}`, { method: 'DELETE' }),
+    onSuccess: (_d, momId) => {
+      qc.removeQueries({ queryKey: ['mom', momId] })
+      qc.removeQueries({ queryKey: ['analysis', momId] })
+      for (const k of ['moms', 'decisions', 'actions', 'project'] as const) qc.invalidateQueries({ queryKey: [k, projectId] })
+      qc.invalidateQueries({ queryKey: ['projects'] })
+      qc.invalidateQueries({ queryKey: ['project-search', projectId] })
+    },
+  })
+}
+
 export function usePublishMom(momId: string, projectId: string) {
   return useAnalysisMutation<void>(momId, projectId, () =>
     api<MomAnalysis>(`/moms/${momId}/publish`, { method: 'POST' }))

@@ -100,18 +100,14 @@ export default function SuggestionPanel({
         <div className="px-2 py-5 text-center text-ink2">
           <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-soft text-ink"><IconSpark size={22} /></div>
           <b className="font-semibold text-ink">Belum dianalisis</b>
-          <p className="mx-auto mb-4 mt-1 max-w-xs text-[13px]">
-            AI membaca transkrip lalu menyarankan judul, task, keputusan, dan link. Anda memilih mana yang dipakai.
+          <p className="mx-auto mt-1 max-w-xs text-[13px]">
+            Tempel transkrip Fathom, lalu klik <b className="font-medium text-ink">Analisis dengan AI</b>
+            <span className="xl:hidden"> di atas</span><span className="hidden xl:inline"> di sebelah kiri</span>.
+            Saran judul, task, keputusan, dan link muncul di sini untuk Anda pilih.
           </p>
-          {analyzeError && <div className="mb-4 text-left"><ErrorBox message={analyzeError} /></div>}
-          <Button type="button" variant="dark" onClick={onAnalyze} disabled={!canAnalyze} title={analyzeHint}>
-            <IconSpark size={17} />{analyzeError ? 'Coba lagi' : 'Analisis dengan AI'}
-          </Button>
-          {analyzeHint && <p className="mt-3 text-[12px] text-ink3">{analyzeHint}</p>}
         </div>
       ) : (
         <>
-          {analyzeError && <div className="mb-3"><ErrorBox message={analyzeError} /></div>}
           {!analyzeError && run?.error && <div className="mb-3"><ErrorBox message={`Analisis terakhir gagal: ${run.error}`} /></div>}
           {run?.model === 'mock' && tasks.length === 0 && (
             <p className="mb-3 rounded-2xl bg-warnbg px-3.5 py-2.5 text-[12.5px] text-warn">

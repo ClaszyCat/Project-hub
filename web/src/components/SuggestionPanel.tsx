@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { useMomAnalysis, usePatchItem } from '../api/hooks'
 import type { AIWarning, ItemPatch, MomAnalysis, MomDetail, MomItem, ProjectDetail, WarningType } from '../api/types'
 import { longDate, timeAgo } from '../lib/format'
-import { IconCheck, IconClock, IconExt, IconInfo, IconPen, IconSpark, IconVideo, IconWarn, IconX } from './icons'
+import { IconCheck, IconClock, IconExt, IconInfo, IconPen, IconSpark, IconUndo, IconVideo, IconWarn, IconX } from './icons'
 import { fieldClass } from './Modal'
 import { Button, Card, ErrorBox, Spinner } from './ui'
 import DatePicker from './DatePicker'
@@ -282,10 +282,9 @@ function ReviewCard({
       )}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {done ? (
-          <button type="button" onClick={onUndo} disabled={busy}
-            className="text-[12px] text-ink3 underline-offset-2 hover:text-ink hover:underline disabled:opacity-50">
-            Batalkan
-          </button>
+          <Button type="button" size="sm" onClick={onUndo} disabled={busy}>
+            <IconUndo size={14} />{busy ? 'Menyimpan…' : 'Batalkan'}
+          </Button>
         ) : (
           <>
             <Button type="button" size="sm" variant="dark" onClick={onApprove} disabled={busy}>

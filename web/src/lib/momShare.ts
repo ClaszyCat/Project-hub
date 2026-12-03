@@ -33,36 +33,54 @@ function shortDue(ymd: string) {
   return new Date(y, m - 1, d).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })
 }
 
+/** "Rafi" -> "Kak Rafi" (sapaan sopan); nama yang sudah diawali "Kak" tidak diubah. */
+function polite(name: string) {
+  const n = name.trim()
+  return /^ka?k(ak)?\s/i.test(n) ? n : `Kak ${n}`
+}
+
+/**
+ * Format pesan:
+ *   1. Judul / 2. Scope of Work (dikelompokkan per PIC, nama ditulis sekali) / 3. Rekaman Fathom /
+ *   4. File tambahan / 5. Catatan tambahan. Isi tiap bagian di baris sendiri supaya mudah dibaca di chat.
+ */
 export function buildShareText(m: ShareInput, now = new Date()): string {
   const out: string[] = []
+  const section = (n: number, label: string, lines: string[]) => {
+    out.push(`${n}. ${label}`)
+    out.push(...(lines.length ? lines : ['-']))
+    out.push('')
+  }
   out.push(`${greeting(now)} teams, izin share MoM dari meeting ${m.projectName} (${fullDate(m.meetingDate)}):`)
   out.push('')
-  out.push(`1. Judul: ${m.title.trim() || '-'}`)
-  out.push('')
-  out.push('2. Scope of Work:')
-  const sow = m.scopeOfWork.filter((r) => r.task.trim())
-  if (sow.length === 0) out.push('   -')
-  sow.forEach((r, i) => {
-    const due = r.dueDate ? ` (tenggat ${shortDue(r.dueDate)})` : ''
-    out.push(`   ${LETTERS[i] ?? i + 1}. ${r.pic || 'Tanpa PIC'}: ${r.task.trim()}${due}`)
-  })
-  out.push('')
-  out.push(`3. Rekaman Fathom: ${m.fathomUrl.trim() || '-'}`)
-  out.push('')
-  const extra = [
-    ...m.links.filter((l) => l.url.trim()).map((l) => (l.label.trim() && l.label.trim() !== l.url.trim() ? `${l.label.trim()}: ${l.url.trim()}` : l.url.trim())),
-    ...m.files.map((f) => `${f.filename}: ${f.url}`),
-  ]
-  out.push('4. File tambahan:')
-  if (extra.length === 0) out.push('   -')
-  extra.forEach((e) => out.push(`   - ${e}`))
-  const note = m.note.trim()
-  if (note) {
-    out.push('')
-    out.push('Catatan:')
-    note.split('\n').map((l) => l.trim()).filter(Boolean).forEach((l) => out.push(`   ${l}`))
+  section(1, 'Judul', [m.title.trim()].filter(Boolean))
+
+  // Task dengan PIC yang sama dikelompokkan, urutan PIC mengikuti kemunculan pertama.
+  const groups = new Map<string, { pic: string; tasks: string[] }>()
+  for (const r of m.scopeOfWork) {
+    const task = r.task.trim()
+    if (!task) continue
+    const pic = r.pic.trim()
+    const key = pic.toLowerCase()
+    if (!groups.has(key)) groups.set(key, { pic, tasks: [] })
+    groups.get(key)!.tasks.push(`${task}${r.dueDate ? ` (tenggat ${shortDue(r.dueDate)})` : ''}`)
   }
-  out.push('')
+  const sow: string[] = []
+  ;[...groups.values()].forEach((g, gi) => {
+    if (gi > 0) sow.push('')
+    sow.push(g.pic ? `${polite(g.pic)}:` : 'Belum ada PIC:')
+    g.tasks.forEach((t, i) => sow.push(`${LETTERS[i] ?? i + 1}. ${t}`))
+  })
+  section(2, 'Scope of Work', sow)
+
+  section(3, 'Rekaman Fathom', [m.fathomUrl.trim()].filter(Boolean))
+  section(4, 'File tambahan', [
+    ...m.links.filter((l) => l.url.trim()).map((l) => (l.label.trim() && l.label.trim() !== l.url.trim() ? `- ${l.label.trim()}: ${l.url.trim()}` : `- ${l.url.trim()}`)),
+    ...m.files.map((f) => `- ${f.filename}: ${f.url}`),
+  ])
+  section(5, 'Catatan tambahan', m.note.split('\n').map((l) => l.trim()).filter(Boolean)
+    .map((l) => (l.startsWith('- ') ? l : `- ${l}`)))
+
   out.push('Terima kasih.')
   return out.join('\n')
 }

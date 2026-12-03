@@ -173,7 +173,10 @@ export default function Dropdown<T extends string>({
         {leading}
         {variant === 'pill' && !hideLabel && <span>{label}</span>}
         <span className={`flex min-w-0 flex-1 items-center gap-2 text-left ${variant === 'pill' ? 'font-medium' : ''} ${current ? 'text-ink' : 'text-ink3'}`}>
-          {variant === 'field' && current?.icon}
+          {/* Ikon opsi (mis. avatar 28px) dibatasi setinggi teks supaya tinggi tombol tetap sama dengan field lain */}
+          {variant === 'field' && current?.icon && (
+            <span className="-my-1 flex shrink-0 items-center [&>*]:!h-6 [&>*]:!w-6 [&>*]:!text-[10px]">{current.icon}</span>
+          )}
           <span className="truncate">{current?.label ?? placeholder ?? '—'}</span>
         </span>
         <svg width={sm ? 12 : 14} height={sm ? 12 : 14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden

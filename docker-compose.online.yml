@@ -1,7 +1,11 @@
-# Online dari laptop lewat Cloudflare Tunnel (bisa diakses selama laptop & Docker nyala).
+# Online dari laptop (bisa diakses selama laptop & Docker nyala).
 #   Nyalakan:  make online         (atau: docker compose -f docker-compose.online.yml up -d --build)
-#   Alamat:    make online-url     (alamat https://....trycloudflare.com berubah tiap tunnel dinyalakan ulang)
+#   Alamat:    https://dipa.claszycat.web.id
 #   Matikan:   make offline
+#
+# Alamat tetap dilayani tunnel Cloudflare "ProjectHubDipa" yang terpasang sebagai Windows service
+# (cloudflared, menyala sendiri saat laptop hidup) dan meneruskan ke http://localhost:8088.
+# Service itu di luar Docker; file ini hanya menjalankan db + app.
 #
 # Memakai database & folder uploads yang SAMA dengan mode dev (docker-compose.yml), jadi data tidak pindah.
 # Jangan jalankan bersamaan dengan `make up` (keduanya memakai database yang sama).
@@ -45,9 +49,11 @@ services:
       db:
         condition: service_healthy
 
-  # Quick tunnel Cloudflare: gratis, tanpa akun, HTTPS otomatis. Hanya meneruskan ke app (DB tidak terbuka).
+  # Cadangan: quick tunnel (alamat acak *.trycloudflare.com, berubah tiap restart).
+  # Tidak ikut menyala; pakai `make online-quick` kalau domain tetap sedang bermasalah.
   tunnel:
     image: cloudflare/cloudflared:latest
+    profiles: ["quick"]
     restart: unless-stopped
     command: tunnel --no-autoupdate --url http://app:8080
     depends_on:

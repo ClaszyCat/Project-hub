@@ -1,5 +1,5 @@
 # Shortcut perintah. Di Windows tanpa `make`, lihat padanan docker compose di README.
-.PHONY: up down logs ps tools seed seed-demo reset-db psql migration build-prod online online-rebuild online-url offline
+.PHONY: up down logs ps tools seed seed-demo reset-db psql migration build-prod online online-rebuild online-url online-quick offline
 
 up:
 	docker compose up --build
@@ -41,16 +41,23 @@ build-prod:
 # Online dari laptop lewat Cloudflare Tunnel (lihat docker-compose.online.yml)
 online:
 	docker compose down
+	docker compose -f docker-compose.online.yml --profile quick rm -sf tunnel
 	docker compose -f docker-compose.online.yml up -d --build
-	@echo "Tunggu sebentar, lalu jalankan: make online-url"
+	@echo "Online di https://dipa.claszycat.web.id (butuh service cloudflared menyala)"
 
-# Build ulang app tanpa cache lalu ganti container app saja (tunnel & alamat tetap)
+# Build ulang app tanpa cache lalu ganti container app saja (alamat tetap)
 online-rebuild:
 	docker compose -f docker-compose.online.yml build --no-cache app
 	docker compose -f docker-compose.online.yml up -d --no-deps app
 
 online-url:
-	@docker compose -f docker-compose.online.yml logs tunnel 2>&1 | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1
+	@echo https://dipa.claszycat.web.id
+
+# Cadangan kalau domain tetap bermasalah: alamat acak *.trycloudflare.com
+online-quick:
+	docker compose -f docker-compose.online.yml --profile quick up -d tunnel
+	@sleep 8
+	@docker compose -f docker-compose.online.yml --profile quick logs tunnel 2>&1 | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1
 
 offline:
-	docker compose -f docker-compose.online.yml down
+	docker compose -f docker-compose.online.yml --profile quick down

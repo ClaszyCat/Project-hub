@@ -46,20 +46,23 @@ Daftar lengkap ada di Dashboard Admin, User & Role. User baru ditambahkan Admin 
 
 ### Online dari laptop (Cloudflare Tunnel)
 
-Supaya tim bisa membuka Project Hub dari luar selama laptop menyala:
+Alamat: **https://dipa.claszycat.web.id** (selama laptop & Docker menyala).
 
 ```bash
-make online        # matikan mode dev, build FE+BE produksi, nyalakan tunnel
-make online-url    # tampilkan alamat https://....trycloudflare.com untuk dibagikan
-make online-rebuild # setelah ubah kode: build ulang app tanpa cache (alamat tunnel tetap)
-make offline       # matikan
+make online          # matikan mode dev, build FE+BE produksi, nyalakan app di localhost:8088
+make online-rebuild  # setelah ubah kode: build ulang app tanpa cache
+make offline         # matikan
+make online-quick    # cadangan: alamat acak *.trycloudflare.com kalau domain bermasalah
 ```
 
-Tanpa `make` (PowerShell): `docker compose down`, lalu `docker compose -f docker-compose.online.yml up -d --build`,
-dan cari alamatnya di `docker compose -f docker-compose.online.yml logs tunnel`.
+Tanpa `make` (PowerShell): `docker compose down`, lalu `docker compose -f docker-compose.online.yml up -d --build`.
 
+- Domain dilayani tunnel Cloudflare **ProjectHubDipa** yang terpasang sebagai **Windows service** `cloudflared`
+  (menyala sendiri saat laptop hidup). Route di Cloudflare: `dipa.claszycat.web.id` ke `http://localhost:8088`.
+- Kalau muncul **502 Bad Gateway**: tunnel jalan tapi app belum menyala. Jalankan `make online`.
+- Ganti token tunnel (mis. bocor): Cloudflare, Tunnels, ProjectHubDipa, **Rotate token**, lalu di PowerShell Administrator:
+  `cloudflared.exe service uninstall` lalu `cloudflared.exe service install <token-baru>`. Jangan simpan token di repo.
 - Data sama dengan mode dev (database & `api/uploads`). Jangan jalankan `make up` dan `make online` bersamaan.
-- Alamat berubah setiap tunnel dinyalakan ulang. Untuk alamat tetap (mis. `hub.dipainhouse.com`) perlu domain di Cloudflare.
 - Laptop jangan sleep. Login dibatasi 10 percobaan/menit per IP; cookie hanya lewat HTTPS.
 
 Hot reload sudah aktif. Ubah file di `api/` maka server Go otomatis rebuild (air), dan ubah file di `web/` maka browser otomatis refresh (Vite).

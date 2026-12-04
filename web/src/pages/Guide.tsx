@@ -46,9 +46,10 @@ const SECTIONS: { id: string; title: string; who?: string; body: ReactNode }[] =
         <p>Halaman <b>Proyek</b> berisi semua proyek yang bisa Anda buka. Tiap proyek punya tiga tab:</p>
         <ul className="guide-list">
           <li><b>Overview</b>: deskripsi, layanan, referensi dokumen (Notion, Drive, Figma), anggota, dan action item.</li>
-          <li><b>MoM</b>: semua Minutes of Meeting proyek.</li>
-          <li><b>Decision</b>: riwayat keputusan yang sudah diterbitkan, bisa dicari.</li>
+          <li><b>Meeting Notes</b> (di HP: MoM): semua Minutes of Meeting proyek.</li>
+          <li><b>Decision History</b> (di HP: Decision): riwayat keputusan yang sudah diterbitkan, bisa dicari.</li>
         </ul>
+        <Shot name="proyek" alt="Halaman proyek: judul, status, tombol Kelola anggota, Edit proyek, Buat MoM, dan tab Overview, Meeting Notes, Decision History" />
         <p>Action item berasal dari Scope of Work di MoM. Centang kalau tugas Anda selesai; PM juga bisa mencentang.</p>
       </>
     ),
@@ -58,12 +59,15 @@ const SECTIONS: { id: string; title: string; who?: string; body: ReactNode }[] =
     title: 'Membuat proyek & mengatur anggota',
     who: 'Admin & PM',
     body: (
-      <Steps items={[
-        'Di halaman Proyek, klik Buat proyek. Isi nama, visibilitas, deskripsi, status, dan layanan.',
-        'Buka proyek, klik Kelola anggota.',
-        'Di Tambah anggota, centang beberapa karyawan sekaligus lalu klik Tambah. Semua masuk sebagai Anggota.',
-        'Ganti peran (PM pengelola / Anggota) atau keluarkan anggota langsung dari daftar.',
-      ]} />
+      <>
+        <Steps items={[
+          'Di halaman Proyek, klik Buat proyek. Isi nama, visibilitas, deskripsi, status, dan layanan.',
+          'Buka proyek, klik Kelola anggota.',
+          'Di Tambah anggota, centang beberapa karyawan sekaligus lalu klik Tambah. Semua masuk sebagai Anggota.',
+          'Ganti peran (PM pengelola / Anggota) atau keluarkan anggota langsung dari daftar.',
+        ]} />
+        <Shot name="anggota" narrow alt="Kelola anggota: dua karyawan dicentang, tombol Tambah (2)" />
+      </>
     ),
   },
   {
@@ -73,13 +77,14 @@ const SECTIONS: { id: string; title: string; who?: string; body: ReactNode }[] =
     body: (
       <>
         <Steps items={[
-          'Buka tab MoM, klik Buat MoM.',
+          'Buka tab Meeting Notes, klik Buat MoM.',
           'Tempel transkrip atau ringkasan Fathom di kolom Transkrip Fathom.',
           'Klik Analisis dengan AI. Biasanya selesai dalam 15–60 detik.',
           'Review saran AI di panel kanan (lihat bagian berikut).',
           'Periksa form: judul, Scope of Work (PIC & tenggat), rekaman Fathom, file tambahan, dan catatan.',
           'Klik Simpan. MoM langsung terbit dan action item dibuat dari Scope of Work.',
         ]} />
+        <Shot name="mom" alt="Editor MoM: transkrip Fathom dan form di kiri, panel Review hasil AI di kanan" />
         <p>Tanpa transkrip pun MoM bisa diisi manual. PIC boleh orang di luar anggota proyek; namanya diberi label <i>tamu</i>.</p>
       </>
     ),
@@ -96,6 +101,7 @@ const SECTIONS: { id: string; title: string; who?: string; body: ReactNode }[] =
           <li><b>Edit</b>: ubah dulu (judul, alasan, PIC, tenggat), lalu setujui.</li>
           <li><b>Tolak</b>: saran dibuang. <b>Batalkan</b> mengembalikan keputusan Anda.</li>
         </ul>
+        <Shot name="review" narrow alt="Kartu saran AI dengan kutipan transkrip dan tombol Setujui, Edit, Tolak" />
         <p>Ke mana saran masuk:</p>
         <ul className="guide-list">
           <li><b>Action item</b> dan task yang terlewat: Scope of Work.</li>
@@ -117,6 +123,7 @@ const SECTIONS: { id: string; title: string; who?: string; body: ReactNode }[] =
           'Periksa pesan. Perubahan di sini tidak mengubah MoM.',
           'Klik Kirim ke Telegram lalu pilih chat, atau Salin untuk ditempel di WhatsApp.',
         ]} />
+        <Shot name="bagikan" narrow alt="Bagikan MoM: preview pesan dengan Scope of Work per PIC, tombol Salin dan Kirim ke Telegram" />
         <p>Link foto/PDF di pesan hanya bisa dibuka anggota yang sudah masuk ke Project Hub.</p>
       </>
     ),
@@ -125,6 +132,11 @@ const SECTIONS: { id: string; title: string; who?: string; body: ReactNode }[] =
     id: 'mom-baik',
     title: 'Menulis MoM yang baik',
     body: (
+      <>
+      <Compare
+        bad={['Judul: Impromptu Google Meet Meeting', 'Lintang: homepage', 'Font diganti']}
+        good={['Judul: Feedback Client Reveal: 4 Konsep Homepage', 'Lintang: buat 1 konsep homepage baru (tenggat 5 Des)', 'Font utama diganti ke Inter. Alasan: lebih terbaca di mobile']}
+      />
       <ul className="guide-list">
         <li><b>Judul</b> menyebut topik utama, mis. “Feedback Client Card Intelligence”, bukan “Impromptu Google Meet Meeting”.</li>
         <li><b>Satu baris satu task</b>, dengan satu PIC. Tulis sebagai pekerjaan yang bisa dicek, mis. “Ekspor desain Homepage ke PDF”.</li>
@@ -133,13 +145,17 @@ const SECTIONS: { id: string; title: string; who?: string; body: ReactNode }[] =
         <li><b>Lampirkan sumber</b>: rekaman Fathom dan link Figma/Notion/Drive yang dibahas.</li>
         <li><b>Terbitkan di hari yang sama</b> selagi isi meeting masih segar.</li>
       </ul>
+      </>
     ),
   },
   {
     id: 'cari',
     title: 'Mencari',
     body: (
-      <p>Tekan <Kbd>Ctrl</Kbd> + <Kbd>K</Kbd> (atau klik kolom cari di atas) untuk mencari proyek, MoM, dan keputusan. Di tab Decision, kolom cari hanya mencari keputusan di proyek itu.</p>
+      <>
+        <p>Tekan <Kbd>Ctrl</Kbd> + <Kbd>K</Kbd> (atau klik kolom cari di atas) untuk mencari proyek, MoM, dan keputusan. Di tab Decision History, kolom cari hanya mencari keputusan di proyek itu.</p>
+        <Shot name="cari" narrow alt="Kotak pencarian Ctrl K dengan hasil MoM dan keputusan" />
+      </>
     ),
   },
 ]
@@ -196,6 +212,36 @@ function Steps({ items }: { items: string[] }) {
         <li key={i}><span aria-hidden className="guide-step-n">{i + 1}</span><span>{t}</span></li>
       ))}
     </ol>
+  )
+}
+
+/** Screenshot app; versi light/dark mengikuti tema (public/guide/{name}-light|dark.webp). Klik untuk ukuran penuh. */
+function Shot({ name, alt, narrow }: { name: string; alt: string; narrow?: boolean }) {
+  return (
+    <figure className={`my-1 ${narrow ? 'max-w-[520px]' : ''}`}>
+      {(['light', 'dark'] as const).map((t) => (
+        <a key={t} href={`/guide/${name}-${t}.webp`} target="_blank" rel="noreferrer" className={`logo-${t} overflow-hidden rounded-2xl border border-line`}>
+          <img src={`/guide/${name}-${t}.webp`} alt={alt} loading="lazy" decoding="async" className="block h-auto w-full" />
+        </a>
+      ))}
+      <figcaption className="mt-1.5 text-[12px] text-ink3">{alt}</figcaption>
+    </figure>
+  )
+}
+
+/** Contoh MoM kurang jelas vs jelas. */
+function Compare({ bad, good }: { bad: string[]; good: string[] }) {
+  const col = (title: string, lines: string[], tone: string, mark: string) => (
+    <div className={`rounded-2xl px-4 py-3 ${tone}`}>
+      <div className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.12em]">{mark} {title}</div>
+      {lines.map((l) => <div key={l} className="text-[13px] leading-relaxed text-ink">{l}</div>)}
+    </div>
+  )
+  return (
+    <div className="grid gap-2.5 sm:grid-cols-2">
+      {col('Kurang jelas', bad, 'bg-badbg text-bad', '✕')}
+      {col('Jelas', good, 'bg-okbg text-ok', '✓')}
+    </div>
   )
 }
 

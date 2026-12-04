@@ -126,6 +126,7 @@ select option {
 .logo-dark { display: none; }
 .dark .logo-light { display: none; }
 .dark .logo-dark { display: inline-block; }
+figure a.logo-light, .dark figure a.logo-dark { display: block; }
 
 /* Dialog konfirmasi (ConfirmDialog) */
 @keyframes dlg-in {

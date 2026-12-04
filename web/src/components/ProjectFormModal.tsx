@@ -46,7 +46,7 @@ function ProjectForm({ project, onDone }: { project?: ProjectDetail; onDone: () 
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    // Klien hanya dikirim untuk proyek Client
+    // Client hanya dikirim untuk proyek Client
     const body = { name, client: visibility === 'client' ? client : '', description, status, visibility, services }
     if (project) {
       update.mutate(body, { onSuccess: onDone })
@@ -74,12 +74,12 @@ function ProjectForm({ project, onDone }: { project?: ProjectDetail; onDone: () 
         />
       </Field>
       {visibility === 'client' && (
-        <Field label="Klien">
+        <Field label="Client">
           <input
             className={fieldClass}
             value={client}
             onChange={(e) => setClient(e.target.value)}
-            placeholder="Nama klien"
+            placeholder="Nama client"
             autoComplete="off"
             required
           />

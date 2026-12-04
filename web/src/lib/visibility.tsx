@@ -6,7 +6,7 @@ import { Pill } from '../components/ui'
 export const visibilityMeta: Record<Visibility, { label: string; hint: string; tone: 'soft' | 'warn' | 'info' }> = {
   internal: { label: 'Internal', hint: 'Semua karyawan bisa membaca', tone: 'soft' },
   restricted: { label: 'Restricted', hint: 'Hanya anggota proyek yang bisa melihat', tone: 'warn' },
-  client: { label: 'Client', hint: 'Proyek klien; hanya anggota proyek yang bisa melihat', tone: 'info' },
+  client: { label: 'Client', hint: 'Proyek client; hanya anggota proyek yang bisa melihat', tone: 'info' },
 }
 
 export const VISIBILITIES: Visibility[] = ['internal', 'restricted', 'client']

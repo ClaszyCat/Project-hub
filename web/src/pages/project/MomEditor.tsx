@@ -345,7 +345,7 @@ function MomForm({
             <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-[1fr_190px]">
               <Labeled label="1. Judul">
                 <input className={fieldClass} value={title} onChange={(e) => setTitle(e.target.value)} required
-                  placeholder="mis. Feedback Klien Card Intelligence" />
+                  placeholder="mis. Feedback Client Card Intelligence" />
               </Labeled>
               <Labeled label="Tanggal meeting">
                 <DatePicker label="Tanggal meeting" value={meetingDate} required

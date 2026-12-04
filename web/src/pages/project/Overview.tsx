@@ -33,7 +33,7 @@ export default function Overview() {
         <VisibilityIcon v={p.visibility} size={18} />
         <div>
           <b className="font-semibold">
-            {p.visibility === 'client' ? 'Proyek klien · ' : p.visibility === 'internal' ? 'Proyek internal · ' : ''}
+            {p.visibility === 'client' ? 'Proyek client · ' : p.visibility === 'internal' ? 'Proyek internal · ' : ''}
             Hanya untuk anggota proyek, Admin, PM, dan BOD
           </b>
           <p className="mt-0.5 text-[13.5px] text-ink2">

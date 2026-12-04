@@ -13,7 +13,7 @@ const systemPrompt = `Kamu asisten PM di agensi digital Dipa Inhouse. Dari trans
 Transkrip sering campur Bahasa Indonesia dan Inggris, salah eja nama, dan nama panggilan (mis. "Mas Raka" = "Rakha"). Tulis output dalam Bahasa Indonesia yang ringkas.
 
 Isi:
-1. title: judul MoM singkat yang menyebut topik utama, mis. "Feedback Klien Card Intelligence". Jangan judul generik seperti "Impromptu Google Meet Meeting".
+1. title: judul MoM singkat yang menyebut topik utama, mis. "Feedback Client Card Intelligence". Jangan judul generik seperti "Impromptu Google Meet Meeting".
 2. scopeOfWork: tugas konkret yang disepakati, satu baris per tugas per orang.
    - assignee: nama orang yang mengerjakan. Pakai ejaan dari ANGGOTA PROYEK kalau orangnya ada di sana; kalau tidak, tulis seperti di transkrip.
    - task: kalimat kerja yang jelas dan bisa dicek.

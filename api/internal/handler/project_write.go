@@ -51,7 +51,7 @@ func (in *projectInput) normalize() error {
 		return fiber.NewError(fiber.StatusBadRequest, "Nama proyek wajib diisi")
 	}
 	if in.Client != nil && len([]rune(*in.Client)) > 120 {
-		return fiber.NewError(fiber.StatusBadRequest, "Nama klien terlalu panjang")
+		return fiber.NewError(fiber.StatusBadRequest, "Nama client terlalu panjang")
 	}
 	if in.Status != nil && *in.Status != "aktif" && *in.Status != "selesai" && *in.Status != "ditunda" {
 		return fiber.NewError(fiber.StatusBadRequest, "Status tidak valid")
@@ -88,7 +88,7 @@ func (h *Handler) CreateProject(c *fiber.Ctx) error {
 	}
 	// Klien hanya untuk proyek bervisibilitas client (wajib di sana, diabaikan di lainnya).
 	if vis == "client" && client == "" {
-		return fiber.NewError(fiber.StatusBadRequest, "Nama klien wajib diisi untuk proyek Client")
+		return fiber.NewError(fiber.StatusBadRequest, "Nama client wajib diisi untuk proyek Client")
 	}
 	str := func(p *string, def string) string {
 		if p == nil {
@@ -175,7 +175,7 @@ func (h *Handler) UpdateProject(c *fiber.Ctx) error {
 					return err
 				}
 				if !has || in.Client != nil {
-					return fiber.NewError(fiber.StatusBadRequest, "Nama klien wajib diisi untuk proyek Client")
+					return fiber.NewError(fiber.StatusBadRequest, "Nama client wajib diisi untuk proyek Client")
 				}
 			}
 		}

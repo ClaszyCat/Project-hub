@@ -241,7 +241,8 @@ export default function Dropdown<T extends string>({
                   role="option"
                   aria-selected={selected}
                   onPointerEnter={() => setActive(i)}
-                  onClick={() => choose(o)}
+                  // preventDefault: kalau Dropdown ada di dalam <label>, klik opsi tidak ikut "mengklik" tombol (menu terbuka lagi)
+                  onClick={(e) => { e.preventDefault(); choose(o) }}
                   className={`flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-sm ${
                     i === active ? 'bg-soft text-ink' : 'text-ink2'
                   }`}

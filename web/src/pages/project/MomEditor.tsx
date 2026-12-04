@@ -358,7 +358,7 @@ function MomForm({
               <GuestChips guests={guests} onChange={setGuests} />
             </Labeled>
 
-            <Labeled label="2. Scope of Work" hint="satu baris satu task; PIC boleh orang di luar anggota proyek">
+            <Labeled label="2. Scope of Work" hint="satu baris satu task (PIC boleh orang di luar anggota proyek)">
               {sow.map((r, i) => {
                 const letter = LETTERS[i] ?? String(i + 1)
                 const guest = !r.assigneeId && !!r.assigneeName.trim()

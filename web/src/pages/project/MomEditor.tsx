@@ -359,9 +359,6 @@ function MomForm({
             </Labeled>
 
             <Labeled label="2. Scope of Work" hint="satu baris satu task; PIC boleh orang di luar anggota proyek">
-              <datalist id="pic-options">
-                {project.members.map((m) => <option key={m.id} value={m.name} />)}
-              </datalist>
               {sow.map((r, i) => {
                 const letter = LETTERS[i] ?? String(i + 1)
                 const guest = !r.assigneeId && !!r.assigneeName.trim()
@@ -379,7 +376,7 @@ function MomForm({
                       onChange={(e) => setSowRow(i, { task: e.target.value })} />
                     <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2 md:contents">
                       <div className="relative min-w-0 md:order-2">
-                        <input className={`${fieldClass} ${guest ? 'pr-14' : ''}`} list="pic-options"
+                        <input className={`${fieldClass} ${guest ? 'pr-14' : ''}`}
                           value={r.assigneeId ? picName(r, project.members) : r.assigneeName}
                           placeholder="PIC" aria-label={`PIC task ${letter}`}
                           onChange={(e) => {

@@ -425,7 +425,6 @@ function ItemEditor({
   const [url, setUrl] = useState(it.url)
   const [pic, setPic] = useState(it.assigneeName ?? '')
   const [due, setDue] = useState<string | null>(it.dueDate ?? null)
-  const listId = `pic-${it.id}`
 
   const save = () => {
     const p: ItemPatch = { title: title.trim() }
@@ -466,9 +465,8 @@ function ItemEditor({
         <div className="mb-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
           <label className="block min-w-0">
             <span className="mb-1 block text-[12px] text-ink2">PIC</span>
-            <input className={`${fieldClass} py-2 text-[13px]`} list={listId} value={pic} placeholder="Nama PIC"
+            <input className={`${fieldClass} py-2 text-[13px]`} value={pic} placeholder="Nama PIC"
               onChange={(e) => setPic(e.target.value)} />
-            <datalist id={listId}>{project.members.map((m) => <option key={m.id} value={m.name} />)}</datalist>
           </label>
           <div className="min-w-0">
             <span className="mb-1 block text-[12px] text-ink2">Tenggat</span>

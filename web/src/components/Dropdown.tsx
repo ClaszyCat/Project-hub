@@ -15,14 +15,17 @@ export interface DropdownOption<T extends string> {
  * size "sm" untuk kontrol kecil di dalam baris (mis. role anggota).
  * searchable: kolom cari di atas daftar (untuk daftar panjang seperti karyawan).
  * Daftar otomatis membuka ke atas kalau ruang di bawah tidak cukup (mis. di dasar modal).
+ * multiple: pilih banyak (values + onToggle); daftar tetap terbuka setelah memilih.
  */
 export default function Dropdown<T extends string>({
   value, options, onChange, label, leading, variant = 'field', size = 'md', className = '',
-  placeholder, disabled, title, searchable, emptyText = 'Tidak ada pilihan', menuWidth, hideLabel, alignLeft,
+  placeholder, disabled, title, searchable, emptyText = 'Tidak ada pilihan', menuWidth, hideLabel, alignLeft, multiple,
 }: {
   value: T | ''
   options: DropdownOption<T>[]
   onChange: (v: T) => void
+  /** Mode pilih banyak: value diabaikan, onChange dipanggil untuk menambah/menghapus pilihan */
+  multiple?: { values: T[]; summary: (picked: DropdownOption<T>[]) => string }
   label: string
   leading?: ReactNode
   variant?: 'pill' | 'field'
@@ -48,7 +51,10 @@ export default function Dropdown<T extends string>({
   const listRef = useRef<HTMLUListElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const id = useId()
-  const current = options.find((o) => o.value === value)
+  const isSelected = (v: T) => (multiple ? multiple.values.includes(v) : v === value)
+  const picked = multiple ? options.filter((o) => multiple.values.includes(o.value)) : []
+  const current = multiple ? undefined : options.find((o) => o.value === value)
+  const shownLabel = multiple ? (picked.length ? multiple.summary(picked) : undefined) : current?.label
 
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase()
@@ -69,7 +75,8 @@ export default function Dropdown<T extends string>({
   const choose = (o: DropdownOption<T> | undefined) => {
     if (!o) return
     onChange(o.value)
-    close()
+    if (multiple) searchRef.current?.focus()
+    else close()
   }
 
   // Tutup saat klik di luar
@@ -163,7 +170,7 @@ export default function Dropdown<T extends string>({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={`${id}-list`}
-        aria-label={`${label}: ${current?.label ?? placeholder ?? ''}`}
+        aria-label={`${label}: ${shownLabel ?? placeholder ?? ''}`}
         onClick={() => (open ? close() : openList())}
         onKeyDown={(e) => {
           if (!open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); openList() }
@@ -172,12 +179,12 @@ export default function Dropdown<T extends string>({
       >
         {leading}
         {variant === 'pill' && !hideLabel && <span>{label}</span>}
-        <span className={`flex min-w-0 flex-1 items-center gap-2 text-left ${variant === 'pill' ? 'font-medium' : ''} ${current ? 'text-ink' : 'text-ink3'}`}>
+        <span className={`flex min-w-0 flex-1 items-center gap-2 text-left ${variant === 'pill' ? 'font-medium' : ''} ${shownLabel ? 'text-ink' : 'text-ink3'}`}>
           {/* Ikon opsi (mis. avatar 28px) dibatasi setinggi teks supaya tinggi tombol tetap sama dengan field lain */}
           {variant === 'field' && current?.icon && (
             <span className="-my-1 flex shrink-0 items-center [&>*]:!h-6 [&>*]:!w-6 [&>*]:!text-[10px]">{current.icon}</span>
           )}
-          <span className="truncate">{current?.label ?? placeholder ?? '—'}</span>
+          <span className="truncate">{shownLabel ?? placeholder ?? '—'}</span>
         </span>
         <svg width={sm ? 12 : 14} height={sm ? 12 : 14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden
           className={`shrink-0 text-ink3 transition-transform ${open ? 'rotate-180' : ''}`}>
@@ -219,13 +226,14 @@ export default function Dropdown<T extends string>({
             role="listbox"
             tabIndex={-1}
             aria-label={label}
+            aria-multiselectable={multiple ? true : undefined}
             aria-activedescendant={!searchable && shown.length ? `${id}-opt-${active}` : undefined}
             onKeyDown={searchable ? undefined : onKey}
             className="max-h-64 overflow-auto outline-none"
           >
             {shown.length === 0 && <li className="px-3 py-2.5 text-sm text-ink3">{emptyText}</li>}
             {shown.map((o, i) => {
-              const selected = o.value === value
+              const selected = isSelected(o.value)
               return (
                 <li
                   key={o.value}
@@ -243,7 +251,13 @@ export default function Dropdown<T extends string>({
                     <span className={`block truncate ${selected ? 'font-medium text-ink' : ''}`}>{o.label}</span>
                     {o.hint && <span className="block truncate text-[12px] text-ink3">{o.hint}</span>}
                   </span>
-                  <span className="w-4 shrink-0 text-ink">{selected && <IconCheck size={15} />}</span>
+                  {multiple ? (
+                    <span aria-hidden className={`grid h-[18px] w-[18px] shrink-0 place-items-center rounded-md border ${selected ? 'border-ink bg-ink text-panel' : 'border-ink3'}`}>
+                      {selected && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path d="m5 12 5 5 9-10" /></svg>}
+                    </span>
+                  ) : (
+                    <span className="w-4 shrink-0 text-ink">{selected && <IconCheck size={15} />}</span>
+                  )}
                 </li>
               )
             })}

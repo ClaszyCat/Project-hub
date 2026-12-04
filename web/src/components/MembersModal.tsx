@@ -23,18 +23,30 @@ export default function MembersModal({
   const upsert = useUpsertMember(project.id)
   const remove = useRemoveMember(project.id)
   const dialog = useDialog()
-  const [newUser, setNewUser] = useState('')
-  const [newRole, setNewRole] = useState<ProjectRole>('staf')
+  // Pilih beberapa karyawan sekaligus; semua masuk sebagai Anggota, role bisa diganti di daftar di atas.
+  const [picked, setPicked] = useState<string[]>([])
+  const [adding, setAdding] = useState(false)
 
   const memberIds = new Set(project.members.map((m) => m.id))
   const candidates = (users ?? []).filter((u) => !memberIds.has(u.id))
   const pmCount = project.members.filter((m) => m.role === 'pm').length
   const error = upsert.error ?? remove.error
-  const busy = upsert.isPending || remove.isPending
+  const busy = upsert.isPending || remove.isPending || adding
+  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
 
-  const add = () => {
-    if (!newUser) return
-    upsert.mutate({ userId: newUser, role: newRole }, { onSuccess: () => setNewUser('') })
+  const add = async () => {
+    if (!picked.length) return
+    setAdding(true)
+    try {
+      for (const id of picked) {
+        await upsert.mutateAsync({ userId: id, role: 'staf' })
+        setPicked((p) => p.filter((x) => x !== id))
+      }
+    } catch {
+      // error tampil lewat upsert.error; yang belum berhasil tetap terpilih
+    } finally {
+      setAdding(false)
+    }
   }
 
   return (
@@ -79,15 +91,19 @@ export default function MembersModal({
       </div>
 
       <div className="mb-1.5 text-[13px] font-medium text-ink2">Tambah anggota</div>
-      <div className="flex flex-wrap gap-2.5">
+      <div className="flex gap-2.5">
         <Dropdown
-          className="min-w-0 flex-1 basis-full sm:basis-0"
+          className="min-w-0 flex-1"
           label="Karyawan"
           placeholder="Pilih karyawan…"
           searchable
           emptyText={candidates.length ? 'Tidak ada yang cocok' : 'Semua karyawan sudah jadi anggota'}
-          value={newUser}
-          onChange={setNewUser}
+          value=""
+          multiple={{
+            values: picked,
+            summary: (p) => (p.length <= 2 ? p.map((o) => o.label).join(', ') : `${p[0].label}, ${p[1].label} +${p.length - 2} lainnya`),
+          }}
+          onChange={toggle}
           options={candidates.map((u) => ({
             value: u.id,
             label: u.name,
@@ -95,16 +111,11 @@ export default function MembersModal({
             icon: <Avatar text={u.initials} size={28} />,
           }))}
         />
-        <Dropdown
-          className="min-w-0 flex-1 sm:w-[170px] sm:flex-none"
-          label="Role anggota baru"
-          value={newRole}
-          onChange={setNewRole}
-          options={ROLE_OPTIONS}
-          menuWidth={260}
-        />
-        <Button variant="dark" onClick={add} disabled={!newUser || busy}>Tambah</Button>
+        <Button variant="dark" className="shrink-0" onClick={add} disabled={!picked.length || busy}>
+          {adding ? 'Menambahkan…' : picked.length > 1 ? `Tambah (${picked.length})` : 'Tambah'}
+        </Button>
       </div>
+      <p className="mt-1.5 text-[12px] text-ink3">Bisa pilih beberapa sekaligus. Semua ditambahkan sebagai Anggota; ubah role-nya di daftar di atas.</p>
 
       {error && <div className="mt-4"><ErrorBox message={error.message} /></div>}
 

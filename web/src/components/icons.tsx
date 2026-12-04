@@ -48,6 +48,11 @@ export const IconCheck = (p: P) => (
   <Svg {...p}><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></Svg>
 )
 export const IconArrow = (p: P) => <Svg {...p}><path d="M5 12h14M13 6l6 6-6 6" /></Svg>
+export const IconSend = (p: P) => <Svg {...p}><path d="M21 3 10 14M21 3l-7 18-4-7-7-4z" /></Svg>
+export const IconBriefcase = (p: P) => (
+  <Svg {...p}><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18" /></Svg>
+)
+export const IconUndo = (p: P) => <Svg {...p}><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></Svg>
 export const IconExt = (p: P) => <Svg {...p}><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" /></Svg>
 export const IconSun = (p: P) => (
   <Svg {...p}><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></Svg>
@@ -58,12 +63,7 @@ export const IconLogout = (p: P) => <Svg {...p}><path d="M15 4h4v16h-4M10 8l-4 4
 export const IconSpark = (p: P) => (
   <Svg {...p}><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z" /></Svg>
 )
-export const IconFigma = (p: P) => (
-  <Svg {...p}><path d="M9 3h3v6H9a3 3 0 0 1 0-6zM12 3h3a3 3 0 0 1 0 6h-3zM9 9h3v6H9a3 3 0 0 1 0-6zM15 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM9 15h3v3a3 3 0 1 1-3-3z" /></Svg>
-)
-export const IconNotion = (p: P) => (
-  <Svg {...p}><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /></Svg>
-)
+
 export const IconVideo = (p: P) => (
   <Svg {...p}><rect x="3" y="6" width="13" height="12" rx="2" /><path d="m16 10 5-3v10l-5-3" /></Svg>
 )
@@ -90,3 +90,24 @@ export const IconShield = (p: P) => (
   <Svg {...p}><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z" /><path d="m9 12 2 2 4-4" /></Svg>
 )
 export const IconX = (p: P) => <Svg {...p}><path d="M6 6l12 12M18 6 6 18" /></Svg>
+
+/** Logo resmi layanan (lihat public/brand/SOURCES.md). light & dark sama kalau logonya berwarna. */
+const BRAND: Record<string, { name: string; light: string; dark: string }> = {
+  notion: { name: 'Notion', light: '/brand/notion-light.svg', dark: '/brand/notion-dark.svg' },
+  drive: { name: 'Google Drive', light: '/brand/google-drive.svg', dark: '/brand/google-drive.svg' },
+  figma: { name: 'Figma', light: '/brand/figma.svg', dark: '/brand/figma.svg' },
+}
+
+/** Ikon link: logo resmi untuk Notion, Google Drive, Figma; Fathom pakai ikon video; lainnya ikon rantai. */
+export function LinkIcon({ kind, size = 18 }: { kind: string; size?: number }) {
+  const b = BRAND[kind]
+  if (b) {
+    const img = (src: string, cls: string) => (
+      <img src={src} alt="" aria-hidden width={size} height={size} draggable={false}
+        className={`${cls} shrink-0 object-contain`} style={{ width: size, height: size }} />
+    )
+    return b.light === b.dark ? img(b.light, '') : <>{img(b.light, 'logo-light')}{img(b.dark, 'logo-dark')}</>
+  }
+  if (kind === 'fathom') return <IconVideo size={size} />
+  return <IconLink size={size} />
+}

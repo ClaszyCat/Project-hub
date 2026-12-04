@@ -8,6 +8,7 @@ import (
 	"log"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/jackc/pgx/v5"
@@ -17,13 +18,15 @@ import (
 )
 
 const (
-	analyzeTimeout    = 30 * time.Second
+	// Satu analisis menghasilkan judul, Scope of Work, keputusan, catatan, dan kutipan sekaligus;
+	// transkrip panjang bisa butuh lebih dari 30 detik.
+	analyzeTimeout    = 90 * time.Second
 	pastDecisionLimit = 30
 )
 
 type MomItem struct {
 	ID           string     `json:"id"`
-	Type         string     `json:"type"` // decision | reference
+	Type         string     `json:"type"` // decision | reference | task (saran Scope of Work dari AI)
 	Title        string     `json:"title"`
 	Reason       string     `json:"reason"`
 	URL          string     `json:"url"`
@@ -33,6 +36,13 @@ type MomItem struct {
 	Supersedes   *string    `json:"supersedes"` // judul keputusan lama
 	VerifiedBy   *string    `json:"verifiedBy"`
 	VerifiedAt   *time.Time `json:"verifiedAt"`
+	Quote        string     `json:"quote"` // kutipan transkrip dasar saran AI ("" kalau tidak ada)
+	// Hanya untuk task: PIC (anggota proyek atau nama tamu) dan tenggat
+	AssigneeID   *string `json:"assigneeId,omitempty"`
+	AssigneeName string  `json:"assigneeName,omitempty"`
+	DueDate      *string `json:"dueDate,omitempty"`
+	// Saran yang perlu perhatian khusus, mis. "missing_from_mom" (task dibahas di transkrip, belum di Scope of Work)
+	Attention *string `json:"attention"`
 }
 
 type AIRunInfo struct {
@@ -50,10 +60,20 @@ type PastDecisionOption struct {
 	MomTitle string `json:"momTitle"`
 }
 
+// Extracted: data yang dibaca langsung dari transkrip (tanpa AI), ikut dimasukkan ke form.
+type Extracted struct {
+	MeetingDate  string             `json:"meetingDate"` // "" kalau tidak terbaca
+	FathomURL    string             `json:"fathomUrl"`
+	Participants []draftParticipant `json:"participants"`
+}
+
 type MomAnalysis struct {
-	Items    []MomItem    `json:"items"`
-	Warnings []ai.Warning `json:"warnings"`
-	LastRun  *AIRunInfo   `json:"lastRun"`
+	// Saran judul MoM dari analisis terakhir yang berhasil ("" kalau belum ada)
+	SuggestedTitle string       `json:"suggestedTitle"`
+	Extracted      Extracted    `json:"extracted"`
+	Items          []MomItem    `json:"items"`
+	Warnings       []ai.Warning `json:"warnings"`
+	LastRun        *AIRunInfo   `json:"lastRun"`
 	// Pilihan "menggantikan keputusan" saat PM mengedit/menambah keputusan.
 	PastDecisions []PastDecisionOption `json:"pastDecisions"`
 }
@@ -105,8 +125,18 @@ func (h *Handler) AnalyzeMom(c *fiber.Ctx) error {
 		return err
 	}
 	if in.Note == "" && in.Transcript == "" {
-		return fiber.NewError(fiber.StatusBadRequest, "Isi Note atau transkrip dulu, lalu simpan, sebelum analisis")
+		return fiber.NewError(fiber.StatusBadRequest, "Tempel transkrip Fathom atau isi Catatan dulu sebelum analisis")
 	}
+	members, err := h.projectMembers(ctx, ref.projectID)
+	if err != nil {
+		return err
+	}
+	memberNames := make([]string, len(members))
+	memberIDs := make([]int64, len(members))
+	for i, m := range members {
+		memberNames[i], memberIDs[i] = m.name, m.id
+	}
+	in.Members = memberNames
 
 	aiCtx, cancel := context.WithTimeout(ctx, analyzeTimeout)
 	defer cancel()
@@ -119,7 +149,7 @@ func (h *Handler) AnalyzeMom(c *fiber.Ctx) error {
 		msg := aiErr.Error()
 		switch {
 		case errors.Is(aiCtx.Err(), context.DeadlineExceeded):
-			msg = "AI tidak merespons dalam 30 detik"
+			msg = fmt.Sprintf("AI tidak merespons dalam %d detik", int(analyzeTimeout.Seconds()))
 		case strings.Contains(msg, "HTTP 401"), strings.Contains(msg, "HTTP 403"):
 			msg = "server AI menolak API key (kosong atau salah). Admin bisa memperbaikinya di Pengaturan"
 		}
@@ -159,11 +189,77 @@ func (h *Handler) AnalyzeMom(c *fiber.Ctx) error {
 		// supaya PM tidak mereview hal yang sama dua kali.
 		for _, d := range out.Decisions {
 			if _, err := tx.Exec(ctx, `
-				INSERT INTO mom_items (mom_id, mom_version_id, project_id, type, title, reason, supersedes_id, source)
-				SELECT $1, $2, $3, 'decision', $4, NULLIF($5, ''), $6, 'ai'
+				INSERT INTO mom_items (mom_id, mom_version_id, project_id, type, title, reason, supersedes_id, source, quote)
+				SELECT $1, $2, $3, 'decision', $4, NULLIF($5, ''), $6, 'ai', NULLIF($7, '')
 				WHERE NOT EXISTS (SELECT 1 FROM mom_items WHERE mom_id = $1 AND type = 'decision'
 				                  AND lower(title) = lower($4))`,
-				momID, versionID, ref.projectID, d.Title, d.Reason, d.ConflictsWithID); err != nil {
+				momID, versionID, ref.projectID, d.Title, d.Reason, d.ConflictsWithID, d.Quote); err != nil {
+				return err
+			}
+		}
+		// Task yang juga disebut AI sebagai "terlewat" ditandai attention (tampil di Perlu perhatian),
+		// dan peringatannya tidak dibuat jadi saran kedua.
+		usedWarn := map[int]bool{}
+		// Saran Scope of Work: PIC dicocokkan ke anggota proyek; kalau tidak cocok, disimpan sebagai nama tamu.
+		for _, t := range out.ScopeOfWork {
+			var attention *string
+			for wi, w := range out.Warnings {
+				if !usedWarn[wi] && w.Task != "" && sameTask(t.Assignee, t.Task, w.Assignee, w.Task) {
+					usedWarn[wi] = true
+					a := "missing_from_mom"
+					attention = &a
+					break
+				}
+			}
+			var assignee *int64
+			name := t.Assignee
+			if i := ai.MatchMember(t.Assignee, memberNames); i >= 0 {
+				assignee, name = &memberIDs[i], memberNames[i]
+			}
+			var due *string
+			if t.DueDate != "" {
+				d := t.DueDate
+				due = &d
+			}
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO mom_items (mom_id, mom_version_id, project_id, type, title, assignee_id, assignee_name, due_date, source, quote, attention)
+				SELECT $1, $2, $3, 'action', $4, $5, NULLIF($6, ''), $7::date, 'ai', NULLIF($8, ''), $9
+				WHERE NOT EXISTS (SELECT 1 FROM mom_items WHERE mom_id = $1 AND type = 'action' AND lower(title) = lower($4))`,
+				momID, versionID, ref.projectID, t.Task, assignee, name, due, t.Quote, attention); err != nil {
+				return err
+			}
+		}
+		// "Dibahas di transkrip, tidak ada di MoM" jadi saran catatan yang bisa disetujui/diedit/ditolak.
+		// Kalau yang terlewat adalah tugas, jadi saran task (Setujui = masuk Scope of Work).
+		for wi, w := range out.Warnings {
+			if w.Type != "missing_from_mom" || usedWarn[wi] {
+				continue
+			}
+			if w.Task != "" {
+				var assignee *int64
+				name := w.Assignee
+				if i := ai.MatchMember(w.Assignee, memberNames); i >= 0 {
+					assignee, name = &memberIDs[i], memberNames[i]
+				}
+				var due *string
+				if w.DueDate != "" {
+					d := w.DueDate
+					due = &d
+				}
+				if _, err := tx.Exec(ctx, `
+					INSERT INTO mom_items (mom_id, mom_version_id, project_id, type, title, assignee_id, assignee_name, due_date, source, quote, attention)
+					SELECT $1, $2, $3, 'action', $4, $5, NULLIF($6, ''), $7::date, 'ai', NULLIF($8, ''), 'missing_from_mom'
+					WHERE NOT EXISTS (SELECT 1 FROM mom_items WHERE mom_id = $1 AND type = 'action' AND lower(title) = lower($4))`,
+					momID, versionID, ref.projectID, w.Task, assignee, name, due, w.Ref); err != nil {
+					return err
+				}
+				continue
+			}
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO mom_items (mom_id, mom_version_id, project_id, type, title, source, quote)
+				SELECT $1, $2, $3, 'note', $4, 'ai', NULLIF($5, '')
+				WHERE NOT EXISTS (SELECT 1 FROM mom_items WHERE mom_id = $1 AND type = 'note' AND lower(title) = lower($4))`,
+				momID, versionID, ref.projectID, w.Message, w.Ref); err != nil {
 				return err
 			}
 		}
@@ -199,11 +295,12 @@ func (h *Handler) buildAIInput(ctx context.Context, momID, projectID int64) (ai.
 	var sowJSON []byte
 	err := h.db.QueryRow(ctx, `
 		SELECT v.id, p.name, m.title, to_char(m.meeting_date, 'YYYY-MM-DD'),
-		       COALESCE((SELECT array_agg(u.name ORDER BY u.name)
+		       COALESCE((SELECT array_agg(COALESCE(u.name, e->>'name') ORDER BY u.name NULLS LAST)
 		                 FROM jsonb_array_elements(v.participants) e
-		                 JOIN users u ON u.id = (e->>'userId')::bigint), '{}'::text[]),
+		                 LEFT JOIN users u ON u.id = (e->>'userId')::bigint
+		                 WHERE u.id IS NOT NULL OR e ? 'name'), '{}'::text[]),
 		       COALESCE((SELECT jsonb_agg(jsonb_build_object(
-		                    'Assignee', COALESCE(u.name, '?'),
+		                    'Assignee', COALESCE(u.name, e->>'assigneeName', '?'),
 		                    'Task', e->>'task',
 		                    'DueDate', COALESCE(e->>'dueDate', '')))
 		                 FROM jsonb_array_elements(v.scope_of_work) e
@@ -312,22 +409,37 @@ func (h *Handler) queryAnalysis(ctx context.Context, momID int64) (*MomAnalysis,
 		}
 	}
 
+	if err := h.fillExtracted(ctx, momID, &a.Extracted); err != nil {
+		return nil, err
+	}
+
+	// Saran judul dari analisis terakhir yang berhasil
+	if err := h.db.QueryRow(ctx, `
+		SELECT COALESCE(r.output->>'title', '') FROM ai_runs r JOIN mom_versions v ON v.id = r.mom_version_id
+		WHERE v.mom_id = $1 AND r.error IS NULL ORDER BY r.created_at DESC LIMIT 1`, momID).Scan(&a.SuggestedTitle); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, err
+	}
+
 	rows, err := h.db.Query(ctx, `
-		SELECT i.uid::text, i.type, i.title, COALESCE(i.reason, ''), COALESCE(i.url, ''), i.status, i.source,
-		       old.uid::text, old.title, u.name, i.verified_at
+		SELECT CASE WHEN i.type = 'action' THEN 'task' ELSE i.type END, i.uid::text, i.title,
+		       COALESCE(i.reason, ''), COALESCE(i.url, ''), i.status, i.source,
+		       old.uid::text, old.title, u.name, i.verified_at, COALESCE(i.quote, ''),
+		       au.uid::text, COALESCE(au.name, i.assignee_name, ''), to_char(i.due_date, 'YYYY-MM-DD'), i.attention
 		FROM mom_items i
 		LEFT JOIN mom_items old ON old.id = i.supersedes_id
 		LEFT JOIN users u ON u.id = i.verified_by
-		WHERE i.mom_id = $1 AND i.type IN ('decision', 'reference')
-		ORDER BY (i.type = 'decision') DESC, i.id`, momID)
+		LEFT JOIN users au ON au.id = i.assignee_id
+		WHERE i.mom_id = $1 AND (i.type IN ('decision', 'reference', 'note') OR (i.type = 'action' AND i.source = 'ai'))
+		ORDER BY CASE i.type WHEN 'action' THEN 0 WHEN 'decision' THEN 1 WHEN 'note' THEN 2 ELSE 3 END, i.id`, momID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var it MomItem
-		if err := rows.Scan(&it.ID, &it.Type, &it.Title, &it.Reason, &it.URL, &it.Status, &it.Source,
-			&it.SupersedesID, &it.Supersedes, &it.VerifiedBy, &it.VerifiedAt); err != nil {
+		if err := rows.Scan(&it.Type, &it.ID, &it.Title, &it.Reason, &it.URL, &it.Status, &it.Source,
+			&it.SupersedesID, &it.Supersedes, &it.VerifiedBy, &it.VerifiedAt, &it.Quote,
+			&it.AssigneeID, &it.AssigneeName, &it.DueDate, &it.Attention); err != nil {
 			return nil, err
 		}
 		a.Items = append(a.Items, it)
@@ -357,4 +469,75 @@ func (h *Handler) queryAnalysis(ctx context.Context, momID int64) (*MomAnalysis,
 		a.PastDecisions = append(a.PastDecisions, p)
 	}
 	return a, rows.Err()
+}
+
+// fillExtracted membaca tanggal, link rekaman, dan peserta dari transkrip versi terbaru.
+// Peserta dicocokkan ke anggota proyek; yang tidak cocok jadi peserta tamu.
+func (h *Handler) fillExtracted(ctx context.Context, momID int64, e *Extracted) error {
+	e.Participants = []draftParticipant{}
+	var projectID int64
+	var transcript string
+	if err := h.db.QueryRow(ctx, `
+		SELECT m.project_id, v.transcript FROM moms m
+		JOIN mom_versions v ON v.mom_id = m.id AND v.version = m.current_version WHERE m.id = $1`, momID).
+		Scan(&projectID, &transcript); err != nil {
+		return err
+	}
+	if strings.TrimSpace(transcript) == "" {
+		return nil
+	}
+	e.MeetingDate = ai.MeetingDate(transcript, time.Now())
+	e.FathomURL = ai.RecordingURL(transcript)
+	members, err := h.projectMembers(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	names := make([]string, len(members))
+	for i, m := range members {
+		names[i] = m.name
+	}
+	seen := map[string]bool{}
+	for _, s := range ai.Speakers(transcript) {
+		p := draftParticipant{Name: s}
+		if i := ai.MatchMember(s, names); i >= 0 {
+			p.UserID, p.Name = &members[i].uid, members[i].name
+		}
+		if k := strings.ToLower(p.Name); !seen[k] {
+			seen[k] = true
+			e.Participants = append(e.Participants, p)
+		}
+	}
+	return nil
+}
+
+// sameTask: PIC sama dan judul task mirip (sebagian besar kata sama), untuk mencocokkan
+// task "terlewat" dari peringatan AI dengan saran Scope of Work.
+func sameTask(a1, t1, a2, t2 string) bool {
+	if a1 != "" && a2 != "" && !strings.EqualFold(strings.Fields(a1+" x")[0], strings.Fields(a2+" x")[0]) {
+		return false
+	}
+	words := func(s string) map[string]bool {
+		m := map[string]bool{}
+		for _, w := range strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+			if len([]rune(w)) > 2 {
+				m[w] = true
+			}
+		}
+		return m
+	}
+	w1, w2 := words(t1), words(t2)
+	if len(w1) == 0 || len(w2) == 0 {
+		return false
+	}
+	common := 0
+	for w := range w1 {
+		if w2[w] {
+			common++
+		}
+	}
+	small := len(w1)
+	if len(w2) < small {
+		small = len(w2)
+	}
+	return float64(common) >= 0.6*float64(small)
 }

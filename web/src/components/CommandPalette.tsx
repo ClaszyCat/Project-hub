@@ -101,7 +101,7 @@ export default function CommandPalette({
     const results: Item[] = (term.length >= 2 ? hits ?? [] : []).map((h) => {
       const meta = kindMeta[h.kind]
       const to = h.kind === 'project' ? `/proyek/${h.projectId}` : `/proyek/${h.projectId}/mom/${h.momId}`
-      const sub = h.kind === 'project' ? `Klien · ${h.subtitle}` : `${h.projectName} · ${h.kind === 'mom' ? h.subtitle : shortDate(h.date)}`
+      const sub = h.kind === 'project' ? `Client · ${h.subtitle}` : `${h.projectName} · ${h.kind === 'mom' ? h.subtitle : shortDate(h.date)}`
       return {
         key: `${h.kind}-${h.id}`, group: meta.group, title: h.title, subtitle: sub, icon: meta.icon,
         superseded: h.superseded, run: go(to),

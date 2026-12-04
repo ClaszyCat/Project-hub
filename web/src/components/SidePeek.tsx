@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { IconArrow, IconLink, IconX } from './icons'
+import { lockScroll } from '../lib/scrollLock'
 
 /**
  * Panel dari kanan ala Notion "side peek". Daftar di belakangnya tetap terlihat.
@@ -27,11 +28,10 @@ export default function SidePeek({
       if (e.key === 'Escape' && !e.defaultPrevented) onClose()
     }
     window.addEventListener('keydown', onKey)
-    const prevOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
+    const unlock = lockScroll()
     return () => {
       window.removeEventListener('keydown', onKey)
-      document.body.style.overflow = prevOverflow
+      unlock()
       returnFocus.current?.focus?.()
     }
   }, [open, onClose])

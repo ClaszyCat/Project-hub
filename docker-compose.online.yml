@@ -1,0 +1,63 @@
+# Online dari laptop (bisa diakses selama laptop & Docker nyala).
+#   Nyalakan:  make online         (atau: docker compose -f docker-compose.online.yml up -d --build)
+#   Alamat:    https://dipa.claszycat.web.id
+#   Matikan:   make offline
+#
+# Alamat tetap dilayani tunnel Cloudflare "ProjectHubDipa" yang terpasang sebagai Windows service
+# (cloudflared, menyala sendiri saat laptop hidup) dan meneruskan ke http://localhost:8088.
+# Service itu di luar Docker; file ini hanya menjalankan db + app.
+#
+# Memakai database & folder uploads yang SAMA dengan mode dev (docker-compose.yml), jadi data tidak pindah.
+# Jangan jalankan bersamaan dengan `make up` (keduanya memakai database yang sama).
+name: project-hub
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: projecthub
+      POSTGRES_PASSWORD: projecthub   # hanya bisa diakses dari jaringan Docker (tidak ada port ke luar)
+      POSTGRES_DB: projecthub
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U projecthub -d projecthub"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # FE (hasil build React) + BE (Go) dalam satu container, dibangun dari Dockerfile.
+  app:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgres://projecthub:projecthub@db:5432/projecthub?sslmode=disable
+      UPLOAD_DIR: /data/uploads
+      COOKIE_SECURE: "true"                  # tunnel selalu HTTPS
+      TRUST_PROXY_HEADER: CF-Connecting-IP   # IP asli pengunjung untuk pembatas percobaan login
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./api/uploads:/data/uploads   # folder yang sama dengan mode dev
+    ports:
+      - "127.0.0.1:8088:8080"         # cek lokal: http://localhost:8088 (tidak terbuka ke jaringan WiFi)
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Cadangan: quick tunnel (alamat acak *.trycloudflare.com, berubah tiap restart).
+  # Tidak ikut menyala; pakai `make online-quick` kalau domain tetap sedang bermasalah.
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: ["quick"]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --url http://app:8080
+    depends_on:
+      - app
+
+volumes:
+  pgdata:

@@ -12,7 +12,6 @@ function meta(m: MomSummary): string {
   const parts = [longDate(m.meetingDate), `${m.participantCount} peserta`]
   if (m.hasFathom && m.hasTranscript) parts.push('Fathom + transkrip')
   else if (m.hasFathom) parts.push('Fathom')
-  if (m.version > 1) parts.push(`v${m.version}`)
   return parts.join(' · ')
 }
 
@@ -67,7 +66,7 @@ export default function MeetingNotes() {
       </Card>
       <p className="mt-4 text-[12.5px] text-ink2">
         {canManage
-          ? 'Status MoM: Draf → Perlu review (sudah dianalisis AI) → Terbit (diverifikasi PM). Mengedit MoM yang sudah terbit membuat versi baru.'
+          ? 'Status MoM: Draf → Perlu review (sudah dianalisis AI) → Terbit (diverifikasi PM). Buka MoM untuk mengedit atau menghapusnya.'
           : 'Anda hanya melihat MoM yang sudah terbit.'}
       </p>
 

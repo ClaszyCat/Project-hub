@@ -128,3 +128,36 @@ func TestUserPromptListsPastDecisions(t *testing.T) {
 		}
 	}
 }
+
+func TestParseDropsFathomRecordingLink(t *testing.T) {
+	out, err := parse(`{"title":"Rapat","scopeOfWork":[{"assignee":"Rakha","task":"Revisi","dueDate":"besok"}],
+	  "references":[{"label":"Rekaman","url":"https://fathom.video/share/abc"},{"label":"Figma","url":"https://figma.com/f"}]}`, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.References) != 1 || out.References[0].Label != "Figma" {
+		t.Errorf("references = %+v", out.References)
+	}
+	if out.Title != "Rapat" || len(out.ScopeOfWork) != 1 || out.ScopeOfWork[0].DueDate != "" {
+		t.Errorf("template = %q %+v", out.Title, out.ScopeOfWork)
+	}
+}
+
+func TestParseKeepsAndClipsQuote(t *testing.T) {
+	long := strings.Repeat("kata ", 80)
+	out, err := parse(`{"decisions":[{"title":"A","reason":"","conflictsWithId":null,"quote":"  \"disepakati   A\"  "},
+	  {"title":"B","reason":"","conflictsWithId":null,"quote":"`+long+`"}],
+	  "scopeOfWork":[{"assignee":"Rakha","task":"T","dueDate":"","quote":"Rakha revisi besok"}]}`, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Decisions[0].Quote != "disepakati A" {
+		t.Errorf("quote = %q", out.Decisions[0].Quote)
+	}
+	if r := []rune(out.Decisions[1].Quote); len(r) != 201 {
+		t.Errorf("quote panjang = %d", len(r))
+	}
+	if out.ScopeOfWork[0].Quote != "Rakha revisi besok" {
+		t.Errorf("task quote = %q", out.ScopeOfWork[0].Quote)
+	}
+}

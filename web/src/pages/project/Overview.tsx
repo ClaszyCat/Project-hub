@@ -1,40 +1,42 @@
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { useActions, useAddLink, useDeleteLink, useProject, useToggleAction } from '../../api/hooks'
-import type { DocLink } from '../../api/types'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import DecisionCard from '../../components/DecisionCard'
 import { fieldClass } from '../../components/Modal'
 import { Avatar, Button, Card, Pill, SectionLabel, buttonClass } from '../../components/ui'
 import {
-  IconArrow, IconExt, IconFigma, IconGlobe, IconLink, IconLock,
-  IconNotion, IconPlus, IconSpark, IconVideo,
+  IconArrow, IconExt, IconPlus, IconSpark, LinkIcon,
 } from '../../components/icons'
+import { VisibilityIcon } from '../../lib/visibility'
+import { roleMeta } from '../../lib/roles'
+import { useDialog } from '../../components/ConfirmDialog'
 import { longDate } from '../../lib/format'
 
-function LinkIcon({ kind }: { kind: DocLink['kind'] }) {
-  if (kind === 'figma') return <IconFigma />
-  if (kind === 'notion') return <IconNotion />
-  if (kind === 'fathom') return <IconVideo />
-  return <IconLink />
-}
 
 export default function Overview() {
+  // Tombol "N anggota" di header membuka #anggota: gulir ke kartu anggota setelah data siap.
+  const { hash } = useLocation()
   const { id } = useParams()
   const { data: p } = useProject(id) // sudah di-cache oleh ProjectLayout
   const del = useDeleteLink(id ?? '')
+  const dialog = useDialog()
+  useEffect(() => {
+    if (hash === '#anggota' && p) document.getElementById('anggota')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [hash, p])
+
   if (!p) return null
 
   return (
     <>
       {/* Masukan #1: teks hak akses konsisten dengan kartu anggota */}
       <div className="mb-[18px] flex items-start gap-3.5 rounded-[20px] bg-soft px-4 py-4 sm:px-[22px] sm:py-[18px]">
-        {p.visibility === 'internal' ? <IconGlobe /> : <IconLock />}
+        <VisibilityIcon v={p.visibility} size={18} />
         <div>
           <b className="font-semibold">
-            {p.visibility === 'internal' ? 'Terbuka untuk seluruh karyawan Dipa Inhouse' : 'Hanya untuk anggota proyek'}
+            {p.visibility === 'client' ? 'Proyek client · ' : p.visibility === 'internal' ? 'Proyek internal · ' : ''}
+            Hanya untuk anggota proyek, Admin, PM, dan BOD
           </b>
           <p className="mt-0.5 text-[13.5px] text-ink2">
-            {p.visibility === 'internal' && 'Semua karyawan dapat membaca. '}
             <b className="font-medium text-ink">PM pengelola</b> membuat dan memverifikasi MoM.{' '}
             <b className="font-medium text-ink">Anggota proyek</b> dapat berkomentar, menambah link file, dan menandai
             action item selesai.
@@ -55,7 +57,7 @@ export default function Overview() {
       )}
 
       <div className="grid grid-cols-1 items-start gap-[18px] xl:grid-cols-[minmax(0,1fr)_370px] xl:gap-[22px]">
-        <Card className="px-5 py-6 sm:px-[34px] sm:py-[30px]">
+        <Card className="order-2 min-w-0 px-5 py-6 sm:px-[34px] sm:py-[30px] xl:order-none">
           <SectionLabel>Deskripsi</SectionLabel>
           <p className="mb-[30px] text-base leading-relaxed">{p.description || '—'}</p>
 
@@ -74,8 +76,8 @@ export default function Overview() {
           <ActionList projectId={String(p.id)} canManage={p.canManage} />
         </Card>
 
-        <div className="flex flex-col gap-[18px]">
-          <Card className="px-5 py-5 sm:px-[26px] sm:py-6">
+        <div className="order-1 flex min-w-0 flex-col gap-[18px] xl:order-none">
+          <Card className="order-3 px-5 py-5 sm:px-[26px] sm:py-6 xl:order-none">
             <SectionLabel>Layanan</SectionLabel>
             <div className="flex flex-wrap gap-2">
               {p.services.map((s) => (
@@ -84,7 +86,7 @@ export default function Overview() {
             </div>
           </Card>
 
-          <Card className="px-5 py-5 sm:px-[26px] sm:py-6">
+          <Card className="order-2 px-5 py-5 sm:px-[26px] sm:py-6 xl:order-none">
             <SectionLabel>Referensi dokumen</SectionLabel>
             {p.links.length === 0 && <p className="text-sm text-ink3">Belum ada link.</p>}
             {p.links.map((l) => (
@@ -97,7 +99,9 @@ export default function Overview() {
                     aria-label={`Hapus ${l.label}`}
                     title="Hapus link"
                     className="text-lg text-ink3 opacity-0 hover:text-bad focus:opacity-100 group-hover:opacity-100"
-                    onClick={() => confirm(`Hapus link “${l.label}”?`) && del.mutate(l.id)}
+                    onClick={async () => {
+                      if (await dialog.confirm({ title: 'Hapus link?', message: <>Link <b className="font-medium text-ink">“{l.label}”</b> akan dihapus dari proyek ini.</> })) del.mutate(l.id)
+                    }}
                   >
                     ×
                   </button>
@@ -111,21 +115,21 @@ export default function Overview() {
             {del.error && <p className="mt-2 text-[12.5px] text-bad">{del.error.message}</p>}
           </Card>
 
-          <Card className="px-5 py-5 sm:px-[26px] sm:py-6">
-            <SectionLabel>Anggota proyek</SectionLabel>
+          <Card id="anggota" className="order-1 scroll-mt-20 px-5 py-5 sm:px-[26px] sm:py-6 xl:order-none">
+            <SectionLabel>Anggota proyek ({p.members.length})</SectionLabel>
             {p.members.map((m) => (
               <div key={m.id} className="flex items-center gap-3 py-2">
                 <Avatar text={m.initials} />
-                <div>
-                  <b className="block font-medium">{m.name}</b>
+                <div className="min-w-0 flex-1">
+                  <b className="block truncate font-medium">{m.name}</b>
                   <span className="text-[12.5px] text-ink3">
-                    {m.role === 'pm' ? 'PM pengelola · buat & verifikasi MoM' : 'Staf · komentar, file, action item'}
+                    {roleMeta[m.globalRole]?.short ?? m.globalRole} · {m.role === 'pm' ? 'PM pengelola, buat & verifikasi MoM' : 'Anggota'}
                   </span>
                 </div>
-                {m.role === 'pm' && <span className="ml-auto"><Pill tone="info">Pengelola</Pill></span>}
+                {m.role === 'pm' && <span className="shrink-0"><Pill tone="info">Pengelola</Pill></span>}
               </div>
             ))}
-            <p className="mt-3 text-[12.5px] leading-normal text-ink2">Karyawan di luar daftar ini hanya dapat membaca.</p>
+            <p className="mt-3 text-[12.5px] leading-normal text-ink2">Selain Admin, PM, dan BOD, hanya orang di daftar ini yang bisa melihat proyek.</p>
           </Card>
         </div>
       </div>

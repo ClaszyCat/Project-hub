@@ -33,7 +33,7 @@ func New(baseURL, apiKey, model string) *Client {
 		baseURL: strings.TrimRight(strings.TrimSpace(baseURL), "/"),
 		apiKey:  strings.TrimSpace(apiKey),
 		model:   strings.TrimSpace(model),
-		http:    &http.Client{Timeout: 60 * time.Second},
+		http:    &http.Client{Timeout: 120 * time.Second}, // batas per analisis diatur oleh handler (context)
 	}
 }
 

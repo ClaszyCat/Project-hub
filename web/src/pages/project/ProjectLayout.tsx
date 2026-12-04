@@ -2,16 +2,18 @@ import { useState } from 'react'
 import { Link, NavLink, Outlet, useParams } from 'react-router-dom'
 import { useProject } from '../../api/hooks'
 import { buttonClass, ErrorBox, Pill, Spinner } from '../../components/ui'
-import { IconGlobe, IconLock, IconPen, IconPlus, IconUsers } from '../../components/icons'
+import { IconPen, IconPlus, IconUsers } from '../../components/icons'
+import { VisibilityPill } from '../../lib/visibility'
 import { statusLabel, statusTone } from '../../lib/format'
 import MembersModal from '../../components/MembersModal'
 import ProjectFormModal from '../../components/ProjectFormModal'
 
+// short = label di HP (semua tab muat satu baris tanpa scroll). Tab "soon" disembunyikan di HP.
 const TABS = [
-  { to: '', label: 'Overview', end: true },
-  { to: 'mom', label: 'Meeting Notes' },
-  { to: 'keputusan', label: 'Decision History' },
-  { to: 'handover', label: 'Handover', soon: true },
+  { to: '', label: 'Overview', short: 'Overview', end: true },
+  { to: 'mom', label: 'Meeting Notes', short: 'MoM' },
+  { to: 'keputusan', label: 'Decision History', short: 'Decision' },
+  { to: 'handover', label: 'Handover', short: 'Handover', soon: true },
 ]
 
 export default function ProjectLayout() {
@@ -34,13 +36,9 @@ export default function ProjectLayout() {
           <h1 className="page-title flex flex-wrap items-center gap-x-3.5 gap-y-2">
             {p.name}
             <Pill dot tone={statusTone[p.status]}>{statusLabel[p.status]}</Pill>
-            {p.visibility === 'internal' ? (
-              <Pill><IconGlobe size={14} />Internal</Pill>
-            ) : (
-              <Pill tone="warn"><IconLock size={14} />Restricted</Pill>
-            )}
+            <VisibilityPill v={p.visibility} />
           </h1>
-          <div className="text-ink2">Klien · {p.client}</div>
+          {p.visibility === 'client' && p.client && <div className="text-ink2">Client · {p.client}</div>}
         </div>
 
         <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:gap-2.5">
@@ -55,32 +53,37 @@ export default function ProjectLayout() {
               {/* Masukan #5: Buat MoM jadi aksi utama untuk PM/Admin */}
               <Link to="mom/baru" className={`${buttonClass('dark')} w-full justify-center sm:w-auto`}><IconPlus />Buat MoM</Link>
             </>
-          ) : p.myRole ? (
-            <Pill><IconUsers size={14} />Anda anggota proyek ini</Pill>
-          ) : null}
+          ) : (
+            <Link to={`/proyek/${p.id}#anggota`} className={`${buttonClass()} justify-center`} title="Lihat anggota proyek">
+              <IconUsers />{p.members.length} anggota
+              {p.myRole && <span className="text-ink3">· termasuk Anda</span>}
+            </Link>
+          )}
         </div>
       </div>
 
-      {/* Di layar sempit tab digulir menyamping, tidak turun baris */}
-      <div className="-mx-4 mb-6 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-      <div className="inline-flex gap-0.5 whitespace-nowrap rounded-full bg-soft p-[5px]">
-        {TABS.map((t) => (
-          <NavLink
-            key={t.label}
-            to={t.to}
-            end={t.end}
-            className={({ isActive }) =>
-              `flex min-h-10 items-center gap-2 rounded-full px-4 py-2 text-[14px] sm:px-5 sm:text-[14.5px] ${
-                isActive ? 'bg-panel font-medium text-ink shadow-sm' : 'text-ink2'
-              }`
-            }
-          >
-            {t.label}
-            {t.soon && <Pill tone="info">Segera</Pill>}
-          </NavLink>
-        ))}
-      </div>
-      </div>
+      {/* HP: segmen selebar layar, label pendek, tanpa scroll. Desktop: pill dengan label lengkap. */}
+      <nav aria-label="Bagian proyek" className="mb-6">
+        <div className="flex w-full gap-0.5 rounded-full bg-soft p-[5px] sm:inline-flex sm:w-auto">
+          {TABS.map((t) => (
+            <NavLink
+              key={t.label}
+              to={t.to}
+              end={t.end}
+              title={t.label}
+              className={({ isActive }) =>
+                `min-h-10 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full px-3 py-2 text-[14px] sm:flex-none sm:px-5 sm:text-[14.5px] ${
+                  t.soon ? 'hidden sm:flex' : 'flex'
+                } ${isActive ? 'bg-panel font-medium text-ink shadow-sm' : 'text-ink2 hover:text-ink'}`
+              }
+            >
+              <span className="sm:hidden">{t.short}</span>
+              <span className="hidden sm:inline">{t.label}</span>
+              {t.soon && <Pill tone="info">Segera</Pill>}
+            </NavLink>
+          ))}
+        </div>
+      </nav>
 
       <Outlet />
 

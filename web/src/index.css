@@ -122,6 +122,22 @@ select option {
   to { opacity: 1; transform: none; }
 }
 .palette-backdrop { animation: fade 0.12s ease-out; }
+/* Logo layanan: versi light/dark ikut tema app (kelas .dark), bukan setelan OS */
+.logo-dark { display: none; }
+.dark .logo-light { display: none; }
+.dark .logo-dark { display: inline-block; }
+figure a.logo-light, .dark figure a.logo-dark { display: block; }
+
+/* Dialog konfirmasi (ConfirmDialog) */
+@keyframes dlg-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.dlg { animation: dlg-in 0.14s ease-out; }
+.dlg::backdrop { animation: fade 0.14s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .dlg, .dlg::backdrop { animation: none; }
+}
 .palette-panel { animation: pop 0.14s ease-out; }
 @media (prefers-reduced-motion: reduce) {
   .palette-backdrop, .palette-panel { animation: none; }
@@ -184,3 +200,12 @@ select option {
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
+
+/* Halaman Panduan */
+.guide-body { display: flex; flex-direction: column; gap: 0.75rem; font-size: 14px; line-height: 1.6; color: var(--color-ink2); }
+.guide-body b { font-weight: 500; color: var(--color-ink); }
+.guide-list { display: flex; flex-direction: column; gap: 0.375rem; padding-left: 1.1rem; list-style: disc; }
+.guide-list li::marker { color: var(--color-ink3); }
+.guide-steps { display: flex; flex-direction: column; gap: 0.5rem; }
+.guide-steps li { display: flex; gap: 0.75rem; align-items: flex-start; }
+.guide-step-n { display: grid; place-items: center; flex-shrink: 0; width: 1.5rem; height: 1.5rem; margin-top: 1px; border-radius: 9999px; background: var(--color-soft); color: var(--color-ink); font-size: 12px; font-weight: 600; }

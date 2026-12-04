@@ -14,8 +14,8 @@ import AdminLayout from './pages/admin/AdminLayout'
 import AdminOverview from './pages/admin/AdminOverview'
 import AdminUsers from './pages/admin/AdminUsers'
 import AISettings from './pages/admin/AISettings'
-import AdminInvites from './pages/admin/AdminInvites'
 import AdminServices from './pages/admin/AdminServices'
+import Guide from './pages/Guide'
 
 export default function App() {
   return (
@@ -42,10 +42,10 @@ export default function App() {
             <Route path="user" element={<AdminUsers />} />
             <Route path="layanan" element={<AdminServices />} />
             <Route path="ai" element={<AISettings />} />
-            <Route path="undangan" element={<AdminInvites />} />
+            <Route path="undangan" element={<Navigate to="/dashboard/admin/user" replace />} />
           </Route>
           <Route path="/pengaturan" element={<Navigate to="/dashboard/admin/ai" replace />} />
-          <Route path="/panduan" element={<Placeholder title="Panduan" note="Cara menulis MoM yang baik." />} />
+          <Route path="/panduan" element={<Guide />} />
         </Route>
       </Route>
 

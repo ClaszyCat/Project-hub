@@ -17,3 +17,9 @@ web/dist/
 .idea/
 .DS_Store
 Thumbs.db
+
+# file unggahan (foto/PDF MoM)
+api/uploads/
+
+# backup database lokal
+backup/

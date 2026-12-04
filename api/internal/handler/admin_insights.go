@@ -120,13 +120,13 @@ func (h *Handler) AdminServiceProjects(c *fiber.Ctx) error {
 		return err
 	}
 	rows, err := h.db.Query(c.UserContext(), `
-		SELECT p.uid::text, p.name, cl.name, p.status, p.visibility,
+		SELECT p.uid::text, p.name, COALESCE(cl.name, ''), p.status, p.visibility,
 		       (SELECT u.name FROM project_members m JOIN users u ON u.id = m.user_id
 		         WHERE m.project_id = p.id AND m.role = 'pm' ORDER BY m.added_at LIMIT 1),
 		       p.updated_at
 		FROM project_services ps
 		JOIN projects p ON p.id = ps.project_id
-		JOIN clients cl ON cl.id = p.client_id
+		LEFT JOIN clients cl ON cl.id = p.client_id
 		WHERE ps.service_id = $1
 		ORDER BY (p.status = 'aktif') DESC, p.name`, id)
 	if err != nil {
@@ -163,11 +163,11 @@ func (h *Handler) AdminServiceCoverage(c *fiber.Ctx) error {
 		return err
 	}
 	rows, err := h.db.Query(ctx, `
-		SELECT p.uid::text, p.name, cl.name, p.status, p.visibility,
+		SELECT p.uid::text, p.name, COALESCE(cl.name, ''), p.status, p.visibility,
 		       (SELECT u.name FROM project_members m JOIN users u ON u.id = m.user_id
 		         WHERE m.project_id = p.id AND m.role = 'pm' ORDER BY m.added_at LIMIT 1),
 		       p.updated_at
-		FROM projects p JOIN clients cl ON cl.id = p.client_id
+		FROM projects p LEFT JOIN clients cl ON cl.id = p.client_id
 		WHERE NOT EXISTS (SELECT 1 FROM project_services ps WHERE ps.project_id = p.id)
 		ORDER BY p.name`)
 	if err != nil {

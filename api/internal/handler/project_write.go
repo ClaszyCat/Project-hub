@@ -50,13 +50,13 @@ func (in *projectInput) normalize() error {
 	if in.Name != nil && *in.Name == "" {
 		return fiber.NewError(fiber.StatusBadRequest, "Nama proyek wajib diisi")
 	}
-	if in.Client != nil && *in.Client == "" {
-		return fiber.NewError(fiber.StatusBadRequest, "Nama klien wajib diisi")
+	if in.Client != nil && len([]rune(*in.Client)) > 120 {
+		return fiber.NewError(fiber.StatusBadRequest, "Nama client terlalu panjang")
 	}
 	if in.Status != nil && *in.Status != "aktif" && *in.Status != "selesai" && *in.Status != "ditunda" {
 		return fiber.NewError(fiber.StatusBadRequest, "Status tidak valid")
 	}
-	if in.Visibility != nil && *in.Visibility != "internal" && *in.Visibility != "restricted" {
+	if in.Visibility != nil && *in.Visibility != "internal" && *in.Visibility != "restricted" && *in.Visibility != "client" {
 		return fiber.NewError(fiber.StatusBadRequest, "Visibilitas tidak valid")
 	}
 	return nil
@@ -72,11 +72,23 @@ func (h *Handler) CreateProject(c *fiber.Ctx) error {
 	if err := c.BodyParser(&in); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "Format request tidak valid")
 	}
-	if in.Name == nil || in.Client == nil {
-		return fiber.NewError(fiber.StatusBadRequest, "Nama proyek dan klien wajib diisi")
+	if in.Name == nil {
+		return fiber.NewError(fiber.StatusBadRequest, "Nama proyek wajib diisi")
 	}
 	if err := in.normalize(); err != nil {
 		return err
+	}
+	vis := "internal"
+	if in.Visibility != nil {
+		vis = *in.Visibility
+	}
+	client := ""
+	if in.Client != nil {
+		client = *in.Client
+	}
+	// Klien hanya untuk proyek bervisibilitas client (wajib di sana, diabaikan di lainnya).
+	if vis == "client" && client == "" {
+		return fiber.NewError(fiber.StatusBadRequest, "Nama client wajib diisi untuk proyek Client")
 	}
 	str := func(p *string, def string) string {
 		if p == nil {
@@ -90,15 +102,19 @@ func (h *Handler) CreateProject(c *fiber.Ctx) error {
 	var id int64
 	var pubID string
 	err := pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
-		clientID, err := upsertClient(ctx, tx, *in.Client)
-		if err != nil {
-			return err
+		var clientID *int64
+		if vis == "client" {
+			cid, err := upsertClient(ctx, tx, client)
+			if err != nil {
+				return err
+			}
+			clientID = &cid
 		}
 		if err := tx.QueryRow(ctx, `
 			INSERT INTO projects (client_id, name, description, status, visibility, created_by)
 			VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, uid::text`,
 			clientID, *in.Name, str(in.Description, ""), str(in.Status, "aktif"),
-			str(in.Visibility, "internal"), uid,
+			vis, uid,
 		).Scan(&id, &pubID); err != nil {
 			return err
 		}
@@ -107,7 +123,7 @@ func (h *Handler) CreateProject(c *fiber.Ctx) error {
 				return err
 			}
 		}
-		_, err = tx.Exec(ctx,
+		_, err := tx.Exec(ctx,
 			`INSERT INTO project_members (project_id, user_id, role) VALUES ($1, $2, 'pm')`, id, uid)
 		return err
 	})
@@ -140,13 +156,28 @@ func (h *Handler) UpdateProject(c *fiber.Ctx) error {
 
 	ctx := c.UserContext()
 	err = pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+		// Klien wajib untuk proyek Client. Proyek lain: klien lama dibiarkan (tidak ditampilkan), tidak dihapus.
+		vis := access.Visibility
+		if in.Visibility != nil {
+			vis = *in.Visibility
+		}
 		var clientID *int64
-		if in.Client != nil {
-			cid, err := upsertClient(ctx, tx, *in.Client)
-			if err != nil {
-				return err
+		if vis == "client" {
+			if in.Client != nil && *in.Client != "" {
+				cid, err := upsertClient(ctx, tx, *in.Client)
+				if err != nil {
+					return err
+				}
+				clientID = &cid
+			} else {
+				var has bool
+				if err := tx.QueryRow(ctx, `SELECT client_id IS NOT NULL FROM projects WHERE id = $1`, id).Scan(&has); err != nil {
+					return err
+				}
+				if !has || in.Client != nil {
+					return fiber.NewError(fiber.StatusBadRequest, "Nama client wajib diisi untuk proyek Client")
+				}
 			}
-			clientID = &cid
 		}
 		if _, err := tx.Exec(ctx, `
 			UPDATE projects SET

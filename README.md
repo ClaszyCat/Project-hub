@@ -32,17 +32,38 @@ Get-Content seed/seed.sql | docker compose exec -T db psql -U projecthub -d proj
 | Postgres | `localhost:5433` (user / pass / db: `projecthub`) |
 | Adminer | http://localhost:8081 (jalankan `make tools` dulu) |
 
-**Akun demo** (password semua `password123`):
+**Akun** (password awal semua `password123`, email `nama@dipainhouse.com`):
 
-| Email | Role |
-|---|---|
-| `rina@dipainhouse.com` | PM (pengelola Nexa Finance, Studio Arunika, Lumina) |
-| `bima@dipainhouse.com` | Staf (tapi PM di Kopi Senja App) |
-| `dewi@dipainhouse.com` | Staf |
-| `admin@dipainhouse.com` | Admin (lihat semua proyek) |
-| `yovi@dipainhouse.com` | PM (pengelola Nexa Finance dan Studio Arunika) |
-| `azka@dipainhouse.com` | Staf · Dev (anggota Nexa Finance dan Studio Arunika) |
-| `jihan@dipainhouse.com` | Staf · QA (anggota Nexa Finance dan Studio Arunika) |
+| Role global | Akses proyek | Contoh akun |
+|---|---|---|
+| Admin | Semua proyek + Dashboard Admin | `admin@` |
+| PM | Semua proyek, bisa membuat proyek | `yovi@`, `rafly@`, `syavira@`, `dianing@` |
+| BOD | Semua proyek (baca) | `pujiari@`, `zaky@` |
+| FED, UI/UX, GD, MG, 3D, BD, HR, SOSMED | Hanya proyek tempat di-assign | `azka@` (FED), `rakha@` (UI/UX), `farhan@` (GD), ... |
+
+Daftar lengkap ada di Dashboard Admin, User & Role. User baru ditambahkan Admin dari halaman itu (password sementara).
+`make seed` mengisi ulang akun contoh lama dan menghapus data; untuk tim, cukup jalankan sekali di awal.
+
+### Online dari laptop (Cloudflare Tunnel)
+
+Alamat: **https://dipa.claszycat.web.id** (selama laptop & Docker menyala).
+
+```bash
+make online          # matikan mode dev, build FE+BE produksi, nyalakan app di localhost:8088
+make online-rebuild  # setelah ubah kode: build ulang app tanpa cache
+make offline         # matikan
+make online-quick    # cadangan: alamat acak *.trycloudflare.com kalau domain bermasalah
+```
+
+Tanpa `make` (PowerShell): `docker compose down`, lalu `docker compose -f docker-compose.online.yml up -d --build`.
+
+- Domain dilayani tunnel Cloudflare **ProjectHubDipa** yang terpasang sebagai **Windows service** `cloudflared`
+  (menyala sendiri saat laptop hidup). Route di Cloudflare: `dipa.claszycat.web.id` ke `http://localhost:8088`.
+- Kalau muncul **502 Bad Gateway**: tunnel jalan tapi app belum menyala. Jalankan `make online`.
+- Ganti token tunnel (mis. bocor): Cloudflare, Tunnels, ProjectHubDipa, **Rotate token**, lalu di PowerShell Administrator:
+  `cloudflared.exe service uninstall` lalu `cloudflared.exe service install <token-baru>`. Jangan simpan token di repo.
+- Data sama dengan mode dev (database & `api/uploads`). Jangan jalankan `make up` dan `make online` bersamaan.
+- Laptop jangan sleep. Login dibatasi 10 percobaan/menit per IP; cookie hanya lewat HTTPS.
 
 Hot reload sudah aktif. Ubah file di `api/` maka server Go otomatis rebuild (air), dan ubah file di `web/` maka browser otomatis refresh (Vite).
 
@@ -54,6 +75,7 @@ Hot reload sudah aktif. Ubah file di `api/` maka server Go otomatis rebuild (air
 | `make down` | `docker compose down` | Matikan |
 | `make logs` | `docker compose logs -f api web` | Lihat log |
 | `make seed` | lihat di atas | Isi ulang data demo (menghapus data lama) |
+| `make seed-demo` | `Get-Content seed/demo-project.sql \| docker compose exec -T db psql -U projecthub -d projecthub -v ON_ERROR_STOP=1` | Tambah 1 proyek demo "Kartu Pintar Collect" (3 MoM dari transkrip Fathom, 8 keputusan termasuk 2 yang digantikan). Tidak menghapus data lain |
 | `make reset-db` | `docker compose down -v` lalu `up` | Hapus database total |
 | `make psql` | `docker compose exec db psql -U projecthub -d projecthub` | Masuk ke psql |
 | `make migration name=xxx` | | Buat file migrasi baru di `api/migrations` |

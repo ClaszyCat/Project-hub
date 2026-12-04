@@ -132,7 +132,7 @@ export default function MemberMultiSelect({
                   </span>
                   <Avatar text={m.initials} size={26} />
                   <span className="min-w-0 flex-1 truncate text-[14px]">{m.name}</span>
-                  {m.role && <span className="shrink-0 text-[12px] text-ink3">{m.role === 'pm' ? 'PM' : 'Staf'}</span>}
+                  {m.role && <span className="shrink-0 text-[12px] text-ink3">{m.role === 'pm' ? 'PM pengelola' : 'Anggota'}</span>}
                 </li>
               )
             })}

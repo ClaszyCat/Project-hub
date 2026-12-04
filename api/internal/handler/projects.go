@@ -24,8 +24,9 @@ type ProjectSummary struct {
 	MyRole         *string   `json:"myRole"`
 }
 
-// Kondisi visibilitas: $1 = user id, $2 = is admin
-const visibleToUser = `($2 OR p.visibility = 'internal' OR EXISTS (
+// Kondisi visibilitas: $1 = user id, $2 = lihat semua proyek (Admin/PM/BOD).
+// Selain itu hanya proyek tempat user di-assign sebagai anggota.
+const visibleToUser = `($2 OR EXISTS (
 	SELECT 1 FROM project_members vm WHERE vm.project_id = p.id AND vm.user_id = $1))`
 
 // GET /projects?status=&visibility=&q=
@@ -33,12 +34,13 @@ func (h *Handler) ListProjects(c *fiber.Ctx) error {
 	ctx := c.UserContext()
 	uid := middleware.UserID(c)
 	admin := middleware.IsAdmin(c)
+	seesAll := middleware.SeesAllProjects(c)
 	status := c.Query("status")
 	visibility := c.Query("visibility")
 	q := strings.TrimSpace(c.Query("q"))
 
 	rows, err := h.db.Query(ctx, `
-		SELECT p.uid::text, p.name, cl.name, p.status, p.visibility,
+		SELECT p.uid::text, p.name, COALESCE(cl.name, ''), p.status, p.visibility,
 		       COALESCE((SELECT array_agg(s.name ORDER BY s.sort_order, s.name)
 		                 FROM project_services ps JOIN services s ON s.id = ps.service_id
 		                 WHERE ps.project_id = p.id), '{}'::text[]),
@@ -50,7 +52,7 @@ func (h *Handler) ListProjects(c *fiber.Ctx) error {
 		       COALESCE(lm.updated_at, p.updated_at),
 		       (SELECT m.role FROM project_members m WHERE m.project_id = p.id AND m.user_id = $1)
 		FROM projects p
-		JOIN clients cl ON cl.id = p.client_id
+		LEFT JOIN clients cl ON cl.id = p.client_id
 		LEFT JOIN LATERAL (
 			SELECT mo.title, mo.updated_at FROM moms mo
 			WHERE mo.project_id = p.id ORDER BY mo.updated_at DESC LIMIT 1
@@ -58,9 +60,9 @@ func (h *Handler) ListProjects(c *fiber.Ctx) error {
 		WHERE `+visibleToUser+`
 		  AND ($3 = '' OR p.status = $3)
 		  AND ($4 = '' OR p.visibility = $4)
-		  AND ($5 = '' OR p.name ILIKE '%' || $5 || '%' OR cl.name ILIKE '%' || $5 || '%')
+		  AND ($5 = '' OR p.name ILIKE '%' || $5 || '%' OR COALESCE(cl.name, '') ILIKE '%' || $5 || '%')
 		ORDER BY (p.status = 'aktif') DESC, COALESCE(lm.updated_at, p.updated_at) DESC`,
-		uid, admin, status, visibility, q)
+		uid, seesAll, status, visibility, q)
 	if err != nil {
 		return err
 	}
@@ -84,7 +86,7 @@ func (h *Handler) ListProjects(c *fiber.Ctx) error {
 	}
 
 	var total int64
-	if err := h.db.QueryRow(ctx, `SELECT count(*) FROM projects p WHERE `+visibleToUser, uid, admin).Scan(&total); err != nil {
+	if err := h.db.QueryRow(ctx, `SELECT count(*) FROM projects p WHERE `+visibleToUser, uid, seesAll).Scan(&total); err != nil {
 		return err
 	}
 
@@ -92,10 +94,11 @@ func (h *Handler) ListProjects(c *fiber.Ctx) error {
 }
 
 type Member struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Initials string `json:"initials"`
-	Role     string `json:"role"`
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Initials   string `json:"initials"`
+	Role       string `json:"role"`       // peran di proyek: pm (pengelola) | staf (anggota)
+	GlobalRole string `json:"globalRole"` // role global/divisi: admin, pm, fed, uiux, ...
 }
 
 type DocLink struct {
@@ -152,12 +155,12 @@ func (h *Handler) GetProject(c *fiber.Ctx) error {
 		Links:         []DocLink{},
 	}
 	err = h.db.QueryRow(ctx, `
-		SELECT p.uid::text, p.name, cl.name, p.description, p.status, p.visibility,
+		SELECT p.uid::text, p.name, COALESCE(cl.name, ''), p.description, p.status, p.visibility,
 		       COALESCE((SELECT array_agg(s.name ORDER BY s.sort_order, s.name)
 		                 FROM project_services ps JOIN services s ON s.id = ps.service_id
 		                 WHERE ps.project_id = p.id), '{}'::text[]),
 		       (SELECT count(*) FROM mom_items i WHERE i.project_id = p.id AND i.status IN ('suggested', 'approved'))
-		FROM projects p JOIN clients cl ON cl.id = p.client_id
+		FROM projects p LEFT JOIN clients cl ON cl.id = p.client_id
 		WHERE p.id = $1`, id,
 	).Scan(&d.ID, &d.Name, &d.Client, &d.Description, &d.Status, &d.Visibility, &d.Services, &d.ReviewCount)
 	if err != nil {

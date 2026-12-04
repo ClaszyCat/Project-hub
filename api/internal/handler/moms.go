@@ -16,8 +16,7 @@ import (
 // Aturan MoM:
 //   - Hanya PM proyek/Admin yang membuat & mengedit MoM.
 //   - Pembaca lain hanya melihat MoM berstatus published.
-//   - Simpan MoM draft/review = timpa versi saat ini.
-//     Simpan MoM published = versi baru (mom_versions), versi lama tetap bisa dibuka.
+//   - Simpan MoM = edit langsung (tanpa versi). Isi MoM ada di satu baris mom_versions.
 
 type MomSummary struct {
 	ID               string    `json:"id"`
@@ -40,17 +39,19 @@ type Participant struct {
 
 // SowRow: bentuk di API (assigneeId = UUID user).
 type SowRow struct {
-	AssigneeID *string `json:"assigneeId"`
-	Task       string  `json:"task"`
-	DueDate    *string `json:"dueDate"` // YYYY-MM-DD atau null
+	AssigneeID   *string `json:"assigneeId"`
+	AssigneeName string  `json:"assigneeName"` // PIC tamu (tanpa akun); dipakai kalau assigneeId null
+	Task         string  `json:"task"`
+	DueDate      *string `json:"dueDate"` // YYYY-MM-DD atau null
 }
 
 // sowStored: bentuk di JSONB mom_versions.scope_of_work (assigneeId = id integer user),
 // dipakai join di syncSowItems dan buildAIInput.
 type sowStored struct {
-	AssigneeID int64   `json:"assigneeId"`
-	Task       string  `json:"task"`
-	DueDate    *string `json:"dueDate"`
+	AssigneeID   int64   `json:"assigneeId,omitempty"`
+	AssigneeName string  `json:"assigneeName,omitempty"` // hanya untuk PIC tamu
+	Task         string  `json:"task"`
+	DueDate      *string `json:"dueDate"`
 }
 
 type MomVersionInfo struct {
@@ -69,6 +70,7 @@ type MomDetail struct {
 	CurrentVersion int              `json:"currentVersion"`
 	Version        int              `json:"version"` // versi yang sedang ditampilkan
 	Participants   []Participant    `json:"participants"`
+	Guests         []string         `json:"guests"` // peserta tanpa akun (nama dari transkrip)
 	ScopeOfWork    []SowRow         `json:"scopeOfWork"`
 	Note           string           `json:"note"`    // teks polos, diturunkan dari noteDoc
 	NoteDoc        json.RawMessage  `json:"noteDoc"` // dokumen kaya (Tiptap JSON)
@@ -154,9 +156,13 @@ func (h *Handler) queryMom(ctx context.Context, momID int64, version int) (*MomD
 		       COALESCE((SELECT jsonb_agg(jsonb_build_object('userId', u.uid::text, 'name', u.name) ORDER BY u.name)
 		                 FROM jsonb_array_elements(v.participants) e
 		                 JOIN users u ON u.id = (e->>'userId')::bigint), '[]'::jsonb),
+		       COALESCE((SELECT jsonb_agg(e.j->>'name' ORDER BY e.ord)
+		                 FROM jsonb_array_elements(v.participants) WITH ORDINALITY AS e(j, ord)
+		                 WHERE e.j ? 'name' AND NOT e.j ? 'userId'), '[]'::jsonb),
 		       -- JSONB menyimpan id integer user; ke API dikirim UUID-nya.
 		       COALESCE((SELECT jsonb_agg(jsonb_build_object(
-		                    'assigneeId', u.uid::text, 'task', e.j->'task', 'dueDate', e.j->'dueDate') ORDER BY e.ord)
+		                    'assigneeId', u.uid::text, 'assigneeName', COALESCE(u.name, e.j->>'assigneeName', ''),
+		                    'task', e.j->'task', 'dueDate', e.j->'dueDate') ORDER BY e.ord)
 		                 FROM jsonb_array_elements(v.scope_of_work) WITH ORDINALITY AS e(j, ord)
 		                 LEFT JOIN users u ON u.id = (e.j->>'assigneeId')::bigint), '[]'::jsonb),
 		       v.note, COALESCE(v.note_doc, '{"type":"doc","content":[]}'::jsonb), v.transcript,
@@ -169,7 +175,7 @@ func (h *Handler) queryMom(ctx context.Context, momID int64, version int) (*MomD
 		LEFT JOIN users pu ON pu.id = m.published_by
 		WHERE m.id = $1`, momID, version,
 	).Scan(&d.ID, &d.ProjectID, &d.Title, &d.MeetingDate, &d.Status, &d.FathomURL, &d.CurrentVersion,
-		&d.Version, &d.Participants, &d.ScopeOfWork, &d.Note, &d.NoteDoc, &d.Transcript,
+		&d.Version, &d.Participants, &d.Guests, &d.ScopeOfWork, &d.Note, &d.NoteDoc, &d.Transcript,
 		&d.CreatedBy, &d.PublishedBy, &d.PublishedAt, &d.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, fiber.NewError(fiber.StatusNotFound, "Versi MoM tidak ditemukan")
@@ -182,6 +188,9 @@ func (h *Handler) queryMom(ctx context.Context, momID int64, version int) (*MomD
 	}
 	if d.ScopeOfWork == nil {
 		d.ScopeOfWork = []SowRow{}
+	}
+	if d.Guests == nil {
+		d.Guests = []string{}
 	}
 
 	rows, err := h.db.Query(ctx, `SELECT uid::text, label, url, kind FROM document_links WHERE mom_id = $1 ORDER BY id`, momID)
@@ -228,6 +237,7 @@ type momInput struct {
 	MeetingDate  string   `json:"meetingDate"`
 	FathomURL    string   `json:"fathomUrl"`
 	Participants []string `json:"participants"` // UUID user
+	Guests       []string `json:"guests"`       // nama peserta tanpa akun
 	ScopeOfWork  []SowRow `json:"scopeOfWork"`
 	// NoteDoc diutamakan. Note (teks polos) hanya untuk klien lama; diubah jadi paragraf.
 	NoteDoc    json.RawMessage `json:"noteDoc"`
@@ -238,8 +248,10 @@ type momInput struct {
 	noteDocClean json.RawMessage // hasil parseDoc, diisi validate()
 }
 
+// participantRef: elemen mom_versions.participants. Anggota = {"userId": id}, tamu = {"name": "..."}.
 type participantRef struct {
-	UserID int64 `json:"userId"`
+	UserID int64  `json:"userId,omitempty"`
+	Name   string `json:"name,omitempty"`
 }
 
 func (in *momInput) validate() error {
@@ -267,6 +279,22 @@ func (in *momInput) validate() error {
 	if in.Participants == nil {
 		in.Participants = []string{}
 	}
+	guests := []string{}
+	seenGuest := map[string]bool{}
+	for _, g := range in.Guests {
+		g = strings.Join(strings.Fields(g), " ")
+		if r := []rune(g); len(r) > 80 {
+			g = string(r[:80])
+		}
+		if g != "" && !seenGuest[strings.ToLower(g)] {
+			seenGuest[strings.ToLower(g)] = true
+			guests = append(guests, g)
+		}
+	}
+	if len(guests) > 50 {
+		return bad("Terlalu banyak peserta tamu")
+	}
+	in.Guests = guests
 	if in.ScopeOfWork == nil {
 		in.ScopeOfWork = []SowRow{}
 	}
@@ -276,8 +304,17 @@ func (in *momInput) validate() error {
 		if r.Task == "" {
 			return bad("Setiap baris Scope of Work wajib punya task")
 		}
-		if r.AssigneeID == nil {
+		r.AssigneeName = strings.Join(strings.Fields(r.AssigneeName), " ")
+		if r.AssigneeID != nil && *r.AssigneeID == "" {
+			r.AssigneeID = nil
+		}
+		if r.AssigneeID == nil && r.AssigneeName == "" {
 			return bad("Setiap task di Scope of Work wajib punya PIC")
+		}
+		if r.AssigneeID != nil {
+			r.AssigneeName = ""
+		} else if n := []rune(r.AssigneeName); len(n) > 80 {
+			r.AssigneeName = string(n[:80])
 		}
 		if r.DueDate != nil && *r.DueDate == "" {
 			r.DueDate = nil
@@ -324,7 +361,9 @@ func (h *Handler) resolveUsers(ctx context.Context, in *momInput) (momUsers, err
 		add(norm(u))
 	}
 	for _, r := range in.ScopeOfWork {
-		add(norm(*r.AssigneeID))
+		if r.AssigneeID != nil {
+			add(norm(*r.AssigneeID))
+		}
 	}
 	ids, err := h.lookupIDs(ctx, entUser, uids, "Ada peserta atau PIC yang tidak dikenal")
 	if err != nil {
@@ -344,8 +383,15 @@ func (h *Handler) resolveUsers(ctx context.Context, in *momInput) (momUsers, err
 			out.participants = append(out.participants, participantRef{UserID: id})
 		}
 	}
+	for _, g := range in.Guests {
+		out.participants = append(out.participants, participantRef{Name: g})
+	}
 	for _, r := range in.ScopeOfWork {
-		out.sow = append(out.sow, sowStored{AssigneeID: byUID[norm(*r.AssigneeID)], Task: r.Task, DueDate: r.DueDate})
+		s := sowStored{AssigneeName: r.AssigneeName, Task: r.Task, DueDate: r.DueDate}
+		if r.AssigneeID != nil {
+			s.AssigneeID = byUID[norm(*r.AssigneeID)]
+		}
+		out.sow = append(out.sow, s)
 	}
 	return out, nil
 }
@@ -436,22 +482,14 @@ func (h *Handler) UpdateMom(c *fiber.Ctx) error {
 		if err := checkUsersExist(ctx, tx, users.ids); err != nil {
 			return err
 		}
-		// Kunci baris MoM supaya dua simpan bersamaan tidak membuat nomor versi yang sama.
+		// Kunci baris MoM supaya dua simpan bersamaan tidak saling menimpa setengah jalan.
 		var status string
 		if err := tx.QueryRow(ctx, `SELECT status, current_version, uid::text FROM moms WHERE id = $1 FOR UPDATE`, momID).
 			Scan(&status, &version, &momUID); err != nil {
 			return err
 		}
 
-		if status == "published" {
-			version++
-			if _, err := tx.Exec(ctx, `
-				INSERT INTO mom_versions (mom_id, version, participants, scope_of_work, note, note_doc, transcript, created_by)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-				momID, version, users.participants, users.sow, in.Note, in.noteDocClean, in.Transcript, uid); err != nil {
-				return err
-			}
-		} else if _, err := tx.Exec(ctx, `
+		if _, err := tx.Exec(ctx, `
 			UPDATE mom_versions SET participants = $3, scope_of_work = $4, note = $5, note_doc = $6, transcript = $7
 			WHERE mom_id = $1 AND version = $2`,
 			momID, version, users.participants, users.sow, in.Note, in.noteDocClean, in.Transcript); err != nil {
@@ -465,7 +503,7 @@ func (h *Handler) UpdateMom(c *fiber.Ctx) error {
 			momID, in.Title, in.MeetingDate, in.FathomURL, version); err != nil {
 			return err
 		}
-		// MoM terbit: action item langsung mengikuti Scope of Work versi baru.
+		// MoM terbit: action item langsung mengikuti Scope of Work yang baru diedit.
 		if status == "published" {
 			if err := syncSowItems(ctx, tx, momID, uid); err != nil {
 				return err
@@ -546,7 +584,7 @@ func linkKind(url string) string {
 	switch {
 	case strings.Contains(u, "figma.com"):
 		return "figma"
-	case strings.Contains(u, "notion.so"), strings.Contains(u, "notion.site"):
+	case strings.Contains(u, "notion.so"), strings.Contains(u, "notion.site"), strings.Contains(u, "notion.com"):
 		return "notion"
 	case strings.Contains(u, "drive.google.com"), strings.Contains(u, "docs.google.com"):
 		return "drive"
@@ -554,4 +592,64 @@ func linkKind(url string) string {
 		return "fathom"
 	}
 	return "other"
+}
+
+// DELETE /moms/:id — PM proyek/Admin. Menghapus MoM (draf maupun terbit) beserta versinya, saran AI,
+// keputusan & action item dari MoM ini, link, dan lampiran (termasuk file di disk).
+// Keputusan di MoM lain yang menggantikan keputusan dari MoM ini tetap ada; tautan "menggantikan"-nya dilepas.
+func (h *Handler) DeleteMom(c *fiber.Ctx) error {
+	momID, err := h.momIDParam(c)
+	if err != nil {
+		return err
+	}
+	ref, err := h.loadMom(c, momID)
+	if err != nil {
+		return err
+	}
+	if !ref.access.CanManage() {
+		return fiber.NewError(fiber.StatusForbidden, "Hanya PM proyek atau Admin yang bisa menghapus MoM")
+	}
+	ctx := c.UserContext()
+	var files []string
+	err = pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM moms WHERE id = $1 FOR UPDATE`, momID); err != nil {
+			return err
+		}
+		// Path file dikumpulkan dulu; file dihapus setelah transaksi berhasil.
+		rows, err := tx.Query(ctx, `SELECT storage_path FROM mom_attachments WHERE mom_id = $1 AND storage_path IS NOT NULL`, momID)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var p string
+			if err := rows.Scan(&p); err != nil {
+				rows.Close()
+				return err
+			}
+			files = append(files, p)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		// Lepas tautan dari keputusan MoM lain yang menggantikan keputusan di MoM ini.
+		if _, err := tx.Exec(ctx, `
+			UPDATE mom_items SET supersedes_id = NULL
+			WHERE mom_id <> $1 AND supersedes_id IN (SELECT id FROM mom_items WHERE mom_id = $1)`, momID); err != nil {
+			return err
+		}
+		// Sisanya (versi, item, log AI, link, lampiran, komentar) terhapus lewat ON DELETE CASCADE.
+		if _, err := tx.Exec(ctx, `DELETE FROM moms WHERE id = $1`, momID); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE projects SET updated_at = now() WHERE id = $1`, ref.projectID)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	for _, f := range files {
+		h.removeUpload(f)
+	}
+	return c.SendStatus(fiber.StatusNoContent)
 }

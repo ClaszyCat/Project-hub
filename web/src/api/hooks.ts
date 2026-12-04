@@ -3,8 +3,8 @@ import { api, ApiError } from './client'
 import type {
   Attachment,
   AIRunRow, AIRunStats, ServiceProject,
-  GlobalHit, ServiceAdmin, Profile, ProfileInput, ActionItem, DocLink, HistoryDecision, ItemPatch, LLMSettings, LLMSettingsInput, Lookups, Member, MemberInput, MomAnalysis, NewItem, MomDetail, MomInput, MomSummary, ProjectDetail, ProjectInput, AdminOverview, AdminUser,
-  ProjectListResponse, User,
+  GlobalHit, MomHit, ServiceAdmin, Profile, ProfileInput, ActionItem, DocLink, HistoryDecision, ItemPatch, LLMSettings, LLMSettingsInput, Lookups, Member, MemberInput, MomAnalysis, NewItem, MomDetail, MomInput, MomSummary, ProjectDetail, ProjectInput, AdminOverview, AdminUser,
+  ProjectListResponse, User, AdminUserInput,
 } from './types'
 
 export function useMe() {
@@ -111,10 +111,10 @@ export function useMoms(projectId: string | undefined) {
   })
 }
 
-export function useMom(momId: string | undefined, version?: number) {
+export function useMom(momId: string | undefined) {
   return useQuery({
-    queryKey: ['mom', momId, version ?? 'current'],
-    queryFn: () => api<MomDetail>(`/moms/${momId}${version ? `?version=${version}` : ''}`),
+    queryKey: ['mom', momId],
+    queryFn: () => api<MomDetail>(`/moms/${momId}`),
     enabled: !!momId,
   })
 }
@@ -176,6 +176,21 @@ export function usePatchItem(momId: string, projectId: string) {
 export function useAddItem(momId: string, projectId: string) {
   return useAnalysisMutation<NewItem>(momId, projectId, (body) =>
     api<MomAnalysis>(`/moms/${momId}/items`, { method: 'POST', body: JSON.stringify(body) }))
+}
+
+/** Hapus MoM (PM proyek/Admin). Daftar MoM, keputusan, action item, dan ringkasan proyek ikut di-refresh. */
+export function useDeleteMom(projectId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (momId: string) => api<void>(`/moms/${momId}`, { method: 'DELETE' }),
+    onSuccess: (_d, momId) => {
+      qc.removeQueries({ queryKey: ['mom', momId] })
+      qc.removeQueries({ queryKey: ['analysis', momId] })
+      for (const k of ['moms', 'decisions', 'actions', 'project'] as const) qc.invalidateQueries({ queryKey: [k, projectId] })
+      qc.invalidateQueries({ queryKey: ['projects'] })
+      qc.invalidateQueries({ queryKey: ['project-search', projectId] })
+    },
+  })
 }
 
 export function usePublishMom(momId: string, projectId: string) {
@@ -295,9 +310,12 @@ export function useDeleteAvatar() {
 }
 
 export function useChangePassword() {
+  const qc = useQueryClient()
   return useMutation({
     mutationFn: (body: { currentPassword: string; newPassword: string }) =>
       api<void>('/me/password', { method: 'PUT', body: JSON.stringify(body) }),
+    // mustChangePassword hilang setelah ganti password
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['me'] }),
   })
 }
 
@@ -311,6 +329,33 @@ export function useAdminUsers() {
     queryFn: () => api<{ users: AdminUser[] }>('/admin/users'),
     select: (d) => d.users,
   })
+}
+
+/** Tambah/ubah/reset user: daftar user & ringkasan admin ikut di-refresh. */
+function useAdminUserMutation<V, R>(fn: (v: V) => Promise<R>) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin'] })
+      qc.invalidateQueries({ queryKey: ['users'] })
+    },
+  })
+}
+
+export function useCreateUser() {
+  return useAdminUserMutation((body: Required<Pick<AdminUserInput, 'name' | 'email' | 'role'>>) =>
+    api<{ user: AdminUser; tempPassword: string }>('/admin/users', { method: 'POST', body: JSON.stringify(body) }))
+}
+
+export function useUpdateUser() {
+  return useAdminUserMutation(({ id, ...body }: AdminUserInput & { id: string }) =>
+    api<{ user: AdminUser }>(`/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify(body) }))
+}
+
+export function useResetPassword() {
+  return useAdminUserMutation((id: string) =>
+    api<{ tempPassword: string }>(`/admin/users/${id}/reset-password`, { method: 'POST' }))
 }
 
 export function useAdminServices() {
@@ -412,7 +457,7 @@ export function useUploadAttachment(momId: string) {
       if (caption) fd.append('caption', caption)
       const res = await fetch(`/api/v1/moms/${momId}/attachments`, { method: 'POST', body: fd, credentials: 'include' })
       const body = await res.json().catch(() => ({}))
-      if (!res.ok) throw new ApiError(res.status, body?.error ?? 'Gagal mengunggah foto')
+      if (!res.ok) throw new ApiError(res.status, body?.error ?? 'Gagal mengunggah file')
       return body as { attachments: Attachment[] }
     },
     onSuccess: (d) => qc.setQueryData(['attachments', momId], d),
@@ -424,5 +469,17 @@ export function useDeleteAttachment(momId: string) {
   return useMutation({
     mutationFn: (id: string) => api<{ attachments: Attachment[] }>(`/attachments/${id}`, { method: 'DELETE' }),
     onSuccess: (d) => qc.setQueryData(['attachments', momId], d),
+  })
+}
+
+export function useProjectMomSearch(projectId: string | undefined, q: string) {
+  const term = q.trim()
+  return useQuery({
+    queryKey: ['project-search', projectId, term],
+    queryFn: () => api<{ hits: MomHit[] }>(`/projects/${projectId}/search?q=${encodeURIComponent(term)}`),
+    select: (d) => d.hits,
+    enabled: !!projectId && term.length >= 2,
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
   })
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"path/filepath"
+	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/logger"
@@ -32,18 +33,25 @@ func main() {
 	app := fiber.New(fiber.Config{
 		AppName:      "Project Hub API",
 		ErrorHandler: handler.ErrorHandler,
+		// Di belakang Cloudflare Tunnel: IP asli pengunjung ada di header ini (dipakai pembatas login).
+		// Kosong = pakai IP koneksi. Jangan diisi kalau server bisa diakses langsung tanpa proxy.
+		ProxyHeader: cfg.TrustProxyHeader,
 	})
 	app.Use(recover.New())
 	app.Use(logger.New())
 
 	h := handler.New(pool, cfg)
+	if err := h.MigrateAttachmentsToDisk(ctx); err != nil {
+		log.Fatalf("pindah lampiran ke disk gagal: %v", err)
+	}
 	auth := middleware.Auth(cfg.JWTSecret)
 
 	api := app.Group("/api/v1")
 	api.Get("/health", h.Health)
 
 	// Auth
-	api.Post("/auth/login", h.Login)
+	// Maks 10 percobaan login per menit per IP, supaya password tidak bisa ditebak beruntun.
+	api.Post("/auth/login", middleware.RateLimit(10, time.Minute, "Terlalu banyak percobaan login. Coba lagi 1 menit lagi."), h.Login)
 	api.Post("/auth/logout", h.Logout)
 	api.Get("/auth/me", auth, h.Me)
 
@@ -74,6 +82,7 @@ func main() {
 	api.Post("/projects/:id/moms", auth, h.CreateMom)
 	api.Get("/moms/:id", auth, h.GetMom)
 	api.Put("/moms/:id", auth, h.UpdateMom)
+	api.Delete("/moms/:id", auth, h.DeleteMom)
 	api.Get("/moms/:id/attachments", auth, h.ListAttachments)
 	api.Post("/moms/:id/attachments", auth, h.UploadAttachment)
 	api.Get("/attachments/:id", auth, h.GetAttachment)
@@ -87,6 +96,9 @@ func main() {
 	// Admin
 	api.Get("/admin/overview", auth, h.AdminOverview)
 	api.Get("/admin/users", auth, h.AdminListUsers)
+	api.Post("/admin/users", auth, h.AdminCreateUser)
+	api.Patch("/admin/users/:id", auth, h.AdminUpdateUser)
+	api.Post("/admin/users/:id/reset-password", auth, h.AdminResetPassword)
 	api.Get("/admin/services", auth, h.AdminListServices)
 	api.Get("/admin/services/coverage", auth, h.AdminServiceCoverage)
 	api.Get("/admin/services/:id/projects", auth, h.AdminServiceProjects)
@@ -104,6 +116,7 @@ func main() {
 
 	// Decision History, search, action item, link
 	api.Get("/projects/:id/decisions", auth, h.ListDecisions)
+	api.Get("/projects/:id/search", auth, h.SearchProjectMoms)
 	api.Get("/projects/:id/actions", auth, h.ListActions)
 	api.Patch("/mom-items/:id/done", auth, h.SetActionDone)
 	api.Post("/projects/:id/links", auth, h.CreateLink)

@@ -2,6 +2,7 @@ import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useMe } from '../api/hooks'
 import { ApiError } from '../api/client'
 import { ErrorBox, Spinner } from './ui'
+import ForceChangePassword from '../pages/ForceChangePassword'
 
 export default function RequireAuth() {
   const { data, isLoading, error } = useMe()
@@ -24,5 +25,7 @@ export default function RequireAuth() {
       </div>
     )
   }
+  // Password sementara dari Admin: wajib diganti dulu sebelum memakai app.
+  if (data.mustChangePassword) return <ForceChangePassword me={data} />
   return <Outlet />
 }

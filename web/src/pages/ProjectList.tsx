@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMe, useProjects } from '../api/hooks'
 import { Avatar, Button, Card, ErrorBox, Pill, Spinner } from '../components/ui'
-import { IconGlobe, IconLock, IconPlus, IconSearch } from '../components/icons'
+import { IconGlobe, IconPlus, IconSearch } from '../components/icons'
+import Dropdown from '../components/Dropdown'
+import { VISIBILITIES, VisibilityIcon, VisibilityPill, visibilityMeta } from '../lib/visibility'
 import { initials, statusLabel, statusTone, timeAgo } from '../lib/format'
 import ProjectFormModal from '../components/ProjectFormModal'
 
@@ -80,19 +82,17 @@ export default function ProjectList() {
             </button>
           ))}
         </div>
-        <label className="flex items-center gap-2 rounded-full border border-line bg-panel px-4 py-2.5 text-ink2">
-          <IconGlobe size={16} />
-          <span className="text-sm">Visibilitas</span>
-          <select
-            className="cursor-pointer bg-transparent text-sm font-medium text-ink outline-none"
-            value={visibility}
-            onChange={(e) => setVisibility(e.target.value)}
-          >
-            <option value="">Semua</option>
-            <option value="internal">Internal</option>
-            <option value="restricted">Restricted</option>
-          </select>
-        </label>
+        <Dropdown
+          variant="pill"
+          label="Visibilitas"
+          leading={<IconGlobe size={16} />}
+          value={visibility}
+          onChange={setVisibility}
+          options={[
+            { value: '', label: 'Semua', hint: 'Semua proyek yang dapat Anda akses' },
+            ...VISIBILITIES.map((v) => ({ value: v, label: visibilityMeta[v].label, hint: visibilityMeta[v].hint, icon: <VisibilityIcon v={v} size={15} /> })),
+          ]}
+        />
       </div>
 
       {error && <ErrorBox message={error.message} />}
@@ -114,7 +114,7 @@ export default function ProjectList() {
                 <Pill dot tone={statusTone[p.status]}>{statusLabel[p.status]}</Pill>
               </div>
               <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-ink2">
-                {p.visibility === 'restricted' && <Pill tone="warn"><IconLock size={13} />Restricted</Pill>}
+                {p.visibility !== 'internal' && <VisibilityPill v={p.visibility} size={13} />}
                 {showReview && p.reviewCount > 0 && <Pill tone="warn">{p.reviewCount} perlu review</Pill>}
                 <span className="truncate">{p.lastMomTitle ? `${p.lastMomTitle} · ` : ''}{timeAgo(p.lastActivityAt)}</span>
               </div>
@@ -126,15 +126,16 @@ export default function ProjectList() {
         </div>
 
         <Card className="hidden overflow-hidden md:block">
-          <table className="w-full border-collapse">
+          {/* table-fixed + lebar kolom tetap: teks panjang dipotong (judul lengkap di tooltip), baris tetap rapi */}
+          <table className="w-full table-fixed border-collapse">
             <thead>
               <tr className="border-b border-line text-left text-[11.5px] uppercase tracking-[0.16em] text-ink2">
                 <th className="px-5 py-[18px] font-medium">Proyek</th>
-                <th className="px-5 py-[18px] font-medium">Status</th>
-                <th className="hidden px-5 py-[18px] font-medium xl:table-cell">Layanan</th>
-                <th className="px-5 py-[18px] font-medium">Visibilitas</th>
-                {showReview && <th className="whitespace-nowrap px-5 py-[18px] font-medium">Perlu review</th>}
-                <th className="whitespace-nowrap px-5 py-[18px] font-medium">Aktivitas terakhir</th>
+                <th className="w-[112px] px-5 py-[18px] font-medium">Status</th>
+                <th className="hidden w-[20%] px-5 py-[18px] font-medium min-[1360px]:table-cell">Layanan</th>
+                <th className="w-[128px] px-5 py-[18px] font-medium">Visibilitas</th>
+                {showReview && <th className="w-[104px] whitespace-nowrap px-5 py-[18px] font-medium">Review</th>}
+                <th className="w-[26%] whitespace-nowrap px-5 py-[18px] font-medium">Aktivitas terakhir</th>
               </tr>
             </thead>
             <tbody>
@@ -144,35 +145,40 @@ export default function ProjectList() {
                   onClick={() => navigate(`/proyek/${p.id}`)}
                   className="cursor-pointer border-b border-line last:border-0 hover:bg-soft"
                 >
-                  <td className="px-5 py-[18px]">
-                    <Link to={`/proyek/${p.id}`} onClick={(e) => e.stopPropagation()}
-                      className="text-base font-medium hover:underline">{p.name}</Link>
+                  <td className="min-w-0 px-5 py-[18px]">
+                    <Link to={`/proyek/${p.id}`} onClick={(e) => e.stopPropagation()} title={p.name}
+                      className="block truncate text-base font-medium hover:underline">{p.name}</Link>
                     {p.pic && (
-                      <div className="mt-1.5 flex items-center gap-1.5 text-[13px] text-ink2">
+                      <div className="mt-1.5 flex min-w-0 items-center gap-1.5 text-[13px] text-ink2"
+                        title={`PIC ${p.pic}${p.picCount > 1 ? ` dan ${p.picCount - 1} lainnya` : ''}`}>
                         <Avatar text={initials(p.pic)} size={20} />
-                        PIC {p.pic}
-                        {p.picCount > 1 && ` +${p.picCount - 1}`}
+                        <span className="truncate">PIC {p.pic}</span>
+                        {p.picCount > 1 && <span className="shrink-0 text-ink3">+{p.picCount - 1}</span>}
                       </div>
                     )}
                   </td>
                   <td className="px-5 py-[18px]">
                     <Pill dot tone={statusTone[p.status]}>{statusLabel[p.status]}</Pill>
                   </td>
-                  <td className="hidden px-5 py-[18px] text-ink2 xl:table-cell">{p.services.join(', ')}</td>
+                  <td className="hidden px-5 py-[18px] min-[1360px]:table-cell">
+                    <div className="flex flex-wrap gap-1" title={p.services.join(', ')}>
+                      {p.services.length === 0 && <span className="text-ink3">—</span>}
+                      {p.services.slice(0, 2).map((s) => (
+                        <span key={s} className="max-w-full truncate rounded-full bg-soft px-2.5 py-0.5 text-[12.5px] text-ink2">{s}</span>
+                      ))}
+                      {p.services.length > 2 && <span className="rounded-full bg-soft px-2 py-0.5 text-[12.5px] text-ink3">+{p.services.length - 2}</span>}
+                    </div>
+                  </td>
                   <td className="px-5 py-[18px]">
-                    {p.visibility === 'internal' ? (
-                      <Pill><IconGlobe size={14} />Internal</Pill>
-                    ) : (
-                      <Pill tone="warn"><IconLock size={14} />Restricted</Pill>
-                    )}
+                    <VisibilityPill v={p.visibility} />
                   </td>
                   {showReview && (
                     <td className="px-5 py-[18px]">
                       {p.reviewCount > 0 ? <Pill tone="warn">{p.reviewCount} item</Pill> : <span className="text-ink3">—</span>}
                     </td>
                   )}
-                  <td className="px-5 py-[18px]">
-                    {p.lastMomTitle && <div className="text-[13.5px] font-medium">{p.lastMomTitle}</div>}
+                  <td className="min-w-0 px-5 py-[18px]">
+                    {p.lastMomTitle && <div className="truncate text-[13.5px] font-medium" title={p.lastMomTitle}>{p.lastMomTitle}</div>}
                     <div className="text-[12.5px] text-ink3">{timeAgo(p.lastActivityAt)}</div>
                   </td>
                 </tr>
@@ -189,7 +195,7 @@ export default function ProjectList() {
       )}
 
       <p className="mt-4 text-[12.5px] text-ink2">
-        Proyek Restricted hanya tampil bagi anggotanya. Dashboard tidak menampilkan informasi keuangan.
+        Selain Admin, PM, dan BOD, proyek hanya tampil bagi anggota yang di-assign. Dashboard tidak menampilkan informasi keuangan.
       </p>
 
       {canCreate && <ProjectFormModal open={creating} onClose={() => setCreating(false)} />}

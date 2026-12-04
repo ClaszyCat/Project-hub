@@ -14,16 +14,17 @@ TRUNCATE comments, mom_attachments, document_links, ai_runs, mom_items, mom_vers
          project_members, project_services, services, projects, clients, users
          RESTART IDENTITY CASCADE;
 
--- Users: 1 Admin, 2 Rina (PM), 3 Bima (staf), 4 Dewi (staf)
--- Akun tim: 5 Yovi (PM), 6 Azka (staf, Dev), 7 Jihan (staf, QA)
+-- Users: 1 Admin, 2 Rina (PM), 3 Bima (UI/UX), 4 Dewi (UI/UX)
+-- Akun tim: 5 Yovi (PM), 6 Azka (FED), 7 Jihan (FED)
+-- Role global: admin, pm, bod, fed, uiux, gd, mg, 3d, bd, hr, sosmed. Role di project_members tetap pm/staf.
 INSERT INTO users (name, email, password_hash, role) VALUES
   ('Admin Dipa Inhouse',     'admin@dipainhouse.com', crypt('password123', gen_salt('bf', 10)), 'admin'),
   ('Rina Pratama',   'rina@dipainhouse.com',  crypt('password123', gen_salt('bf', 10)), 'pm'),
-  ('Bima Santoso',   'bima@dipainhouse.com',  crypt('password123', gen_salt('bf', 10)), 'staf'),
-  ('Dewi Anggraini', 'dewi@dipainhouse.com',  crypt('password123', gen_salt('bf', 10)), 'staf'),
+  ('Bima Santoso',   'bima@dipainhouse.com',  crypt('password123', gen_salt('bf', 10)), 'uiux'),
+  ('Dewi Anggraini', 'dewi@dipainhouse.com',  crypt('password123', gen_salt('bf', 10)), 'uiux'),
   ('Yovi',           'yovi@dipainhouse.com',  crypt('password123', gen_salt('bf', 10)), 'pm'),
-  ('Azka',           'azka@dipainhouse.com',  crypt('password123', gen_salt('bf', 10)), 'staf'),
-  ('Jihan',          'jihan@dipainhouse.com', crypt('password123', gen_salt('bf', 10)), 'staf');
+  ('Azka',           'azka@dipainhouse.com',  crypt('password123', gen_salt('bf', 10)), 'fed'),
+  ('Jihan',          'jihan@dipainhouse.com', crypt('password123', gen_salt('bf', 10)), 'fed');
 
 -- Data profil (ID Pegawai, Grade, Divisi diisi Admin)
 UPDATE users u SET employee_id = v.eid, grade = v.grade, division = v.div, birth_date = v.bd::date

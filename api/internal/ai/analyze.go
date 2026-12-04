@@ -7,10 +7,11 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // PromptVersion disimpan di ai_runs supaya hasil antar versi prompt bisa dibandingkan.
-const PromptVersion = "v1"
+const PromptVersion = "v4" // v4: task yang terlewat di warnings punya assignee/task/dueDate // v2: satu analisis = template (judul, Scope of Work) + keputusan + link
 
 type PastDecision struct {
 	ID       int64
@@ -31,6 +32,7 @@ type Input struct {
 	MomTitle     string
 	MeetingDate  string
 	Participants []string
+	Members      []string // anggota proyek, untuk ejaan PIC Scope of Work
 	ScopeOfWork  []SowTask
 	Note         string
 	Transcript   string
@@ -41,6 +43,7 @@ type Decision struct {
 	Title           string `json:"title"`
 	Reason          string `json:"reason"`
 	ConflictsWithID *int64 `json:"conflictsWithId"`
+	Quote           string `json:"quote"` // kutipan singkat transkrip yang jadi dasar
 }
 
 type Reference struct {
@@ -52,12 +55,18 @@ type Warning struct {
 	Type    string `json:"type"` // conflict | no_reason | no_due_date | missing_from_mom
 	Message string `json:"message"`
 	Ref     string `json:"ref"`
+	// Diisi kalau yang terlewat adalah tugas seseorang: jadi saran Scope of Work.
+	Assignee string `json:"assignee,omitempty"`
+	Task     string `json:"task,omitempty"`
+	DueDate  string `json:"dueDate,omitempty"`
 }
 
 type Output struct {
-	Decisions  []Decision  `json:"decisions"`
-	References []Reference `json:"references"`
-	Warnings   []Warning   `json:"warnings"`
+	Title       string      `json:"title"`
+	ScopeOfWork []DraftTask `json:"scopeOfWork"`
+	Decisions   []Decision  `json:"decisions"`
+	References  []Reference `json:"references"`
+	Warnings    []Warning   `json:"warnings"`
 }
 
 // Analyze memanggil LLM. Kalau JSON tidak valid, coba ulang sekali dengan pesan koreksi.
@@ -99,8 +108,8 @@ func (c *Client) Analyze(ctx context.Context, in Input) (out Output, model strin
 
 var fence = regexp.MustCompile("(?s)^```(?:json)?\\s*(.*?)\\s*```$")
 
-// parse memvalidasi output LLM dan membuang isi yang tidak masuk akal.
-func parse(raw string, past []PastDecision) (Output, error) {
+// decodeJSON mengambil objek JSON dari jawaban LLM (boleh dibungkus ```json atau diberi kalimat).
+func decodeJSON(raw string, v any) error {
 	s := strings.TrimSpace(raw)
 	if m := fence.FindStringSubmatch(s); m != nil {
 		s = m[1]
@@ -109,9 +118,13 @@ func parse(raw string, past []PastDecision) (Output, error) {
 	if i, j := strings.Index(s, "{"), strings.LastIndex(s, "}"); i >= 0 && j > i {
 		s = s[i : j+1]
 	}
+	return json.NewDecoder(strings.NewReader(s)).Decode(v)
+}
+
+// parse memvalidasi output LLM dan membuang isi yang tidak masuk akal.
+func parse(raw string, past []PastDecision) (Output, error) {
 	var out Output
-	dec := json.NewDecoder(strings.NewReader(s))
-	if err := dec.Decode(&out); err != nil {
+	if err := decodeJSON(raw, &out); err != nil {
 		return out, err
 	}
 
@@ -120,12 +133,16 @@ func parse(raw string, past []PastDecision) (Output, error) {
 		pastIDs[p.ID] = true
 	}
 	clean := Output{Decisions: []Decision{}, References: []Reference{}, Warnings: []Warning{}}
+	// Template: judul & Scope of Work dibersihkan dengan aturan yang sama seperti draf
+	t := cleanDraft(Draft{Title: out.Title, ScopeOfWork: out.ScopeOfWork})
+	clean.Title, clean.ScopeOfWork = t.Title, t.ScopeOfWork
 	for _, d := range out.Decisions {
 		d.Title = strings.TrimSpace(d.Title)
 		d.Reason = strings.TrimSpace(d.Reason)
 		if d.Title == "" {
 			continue
 		}
+		d.Quote = clipQuote(d.Quote)
 		if d.ConflictsWithID != nil && !pastIDs[*d.ConflictsWithID] {
 			d.ConflictsWithID = nil // jangan percaya ID yang tidak kita kirim
 		}
@@ -135,6 +152,10 @@ func parse(raw string, past []PastDecision) (Output, error) {
 		r.URL = strings.TrimSpace(r.URL)
 		r.Label = strings.TrimSpace(r.Label)
 		if !strings.HasPrefix(r.URL, "http://") && !strings.HasPrefix(r.URL, "https://") {
+			continue
+		}
+		// Rekaman Fathom sudah punya kolom sendiri, bukan file tambahan.
+		if strings.Contains(strings.ToLower(r.URL), "fathom.video") {
 			continue
 		}
 		if r.Label == "" {
@@ -149,6 +170,13 @@ func parse(raw string, past []PastDecision) (Output, error) {
 		if w.Type != "missing_from_mom" || w.Message == "" {
 			continue
 		}
+		w.Assignee, w.Task, w.DueDate = strings.TrimSpace(w.Assignee), strings.TrimSpace(w.Task), strings.TrimSpace(w.DueDate)
+		if _, err := time.Parse("2006-01-02", w.DueDate); err != nil {
+			w.DueDate = ""
+		}
+		if w.Task == "" {
+			w.Assignee, w.DueDate = "", ""
+		}
 		clean.Warnings = append(clean.Warnings, w)
 	}
 	return clean, nil
@@ -162,6 +190,15 @@ var (
 // mockAnalyze: hasil buatan tanpa LLM, supaya alur review bisa dites tanpa API key.
 func mockAnalyze(in Input) Output {
 	out := Output{Decisions: []Decision{}, References: []Reference{}, Warnings: []Warning{}}
+	// Template dari ringkasan Fathom (bagian "Langkah Selanjutnya"), sama dengan draf mode uji.
+	d := mockDraft(DraftInput{Transcript: in.Transcript})
+	out.Title, out.ScopeOfWork = d.Title, d.ScopeOfWork
+	// Tanpa Note: poin utama ringkasan jadi kandidat keputusan
+	if strings.TrimSpace(in.Note) == "" {
+		for _, n := range d.Notes {
+			out.Decisions = append(out.Decisions, Decision{Title: n})
+		}
+	}
 	for _, s := range sentenceRe.Split(in.Note, -1) {
 		s = strings.TrimRight(strings.TrimSpace(urlRe.ReplaceAllString(s, "")), ".")
 		if len(s) < 12 {
@@ -174,7 +211,19 @@ func mockAnalyze(in Input) Output {
 		out.Decisions = append(out.Decisions, d)
 	}
 	for _, u := range urlRe.FindAllString(in.Note+" "+in.Transcript, -1) {
-		out.References = append(out.References, Reference{Label: u, URL: u})
+		if !strings.Contains(strings.ToLower(u), "fathom.video") {
+			out.References = append(out.References, Reference{Label: u, URL: u})
+		}
 	}
 	return out
+}
+
+// clipQuote: kutipan transkrip dirapikan (spasi) dan dibatasi 200 karakter.
+func clipQuote(q string) string {
+	q = strings.Join(strings.Fields(q), " ")
+	q = strings.Trim(q, `"“”'`)
+	if r := []rune(q); len(r) > 200 {
+		q = string(r[:200]) + "…"
+	}
+	return q
 }

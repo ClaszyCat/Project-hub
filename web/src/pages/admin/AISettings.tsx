@@ -6,6 +6,9 @@ import { fieldClass } from '../../components/Modal'
 import { Button, Card, ErrorBox, Pill, SectionLabel, Spinner } from '../../components/ui'
 import { IconCheck, IconLock, IconWarn } from '../../components/icons'
 import { timeAgo } from '../../lib/format'
+import Dropdown from '../../components/Dropdown'
+
+const AUTO = '__auto'
 
 /** /dashboard/admin/ai — kiri: koneksi + riwayat analisis; kanan: kesehatan AI. */
 export default function AISettingsPage() {
@@ -105,11 +108,18 @@ function LLMForm({ current }: { current: LLMSettings }) {
           <div className="lg:col-span-2">
             <FieldBlock label="Model" hint="Otomatis = model pertama dari GET /models. Tes koneksi untuk memuat daftar.">
               <div className="flex flex-wrap gap-2.5">
-                <select className={`${fieldClass} min-w-0 flex-1 basis-[220px]`} value={model} onChange={(e) => setModel(e.target.value)}>
-                  <option value="">Otomatis</option>
-                  {model && !models.includes(model) && <option value={model}>{model}</option>}
-                  {models.map((m) => <option key={m} value={m}>{m}</option>)}
-                </select>
+                <Dropdown
+                  className="min-w-0 flex-1 basis-[220px]"
+                  label="Model"
+                  searchable={models.length > 8}
+                  value={model || AUTO}
+                  onChange={(v) => setModel(v === AUTO ? '' : v)}
+                  options={[
+                    { value: AUTO, label: 'Otomatis', hint: 'Model pertama dari GET /models' },
+                    ...(model && !models.includes(model) ? [{ value: model, label: model, hint: 'Tersimpan' }] : []),
+                    ...models.map((m) => ({ value: m, label: m })),
+                  ]}
+                />
                 <Button type="button" onClick={runTest} disabled={!baseUrl.trim() || test.isPending}>
                   {test.isPending ? 'Menghubungi…' : 'Tes koneksi'}
                 </Button>
@@ -323,7 +333,7 @@ function SevenDayCard({ stats }: { stats?: AIRunStats }) {
           <span>Rata-rata lama (sukses)</span>
           <span className="tabular-nums text-ink">{fmtMs(stats?.avgLatencyMs)} / batas {fmtMs(stats?.timeoutMs)}</span>
         </div>
-        {/* Meter terhadap batas timeout 30 detik */}
+        {/* Meter terhadap batas timeout analisis */}
         <div className="h-2 overflow-hidden rounded-full bg-soft" role="meter" aria-valuemin={0}
           aria-valuemax={stats?.timeoutMs ?? 30000} aria-valuenow={stats?.avgLatencyMs ?? 0} aria-label="Rata-rata lama analisis">
           <div className={`h-full rounded-full ${avgPct > 66 ? 'bg-warn' : 'bg-ink'}`} style={{ width: `${avgPct}%` }} />

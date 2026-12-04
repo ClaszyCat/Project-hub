@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/jackc/pgx/v5"
@@ -25,6 +26,10 @@ type itemPatch struct {
 	SupersedesID *string `json:"supersedesId"`
 	// ClearSupersedes: hapus tautan "menggantikan" (JSON null tidak bisa dibedakan dari "tidak dikirim").
 	ClearSupersedes bool `json:"clearSupersedes"`
+	// Hanya task saran AI: PIC (UUID anggota, atau nama tamu kalau assigneeId kosong) dan tenggat.
+	AssigneeID   *string `json:"assigneeId"`
+	AssigneeName *string `json:"assigneeName"`
+	DueDate      *string `json:"dueDate"` // "YYYY-MM-DD", "" = hapus tenggat
 }
 
 // PATCH /mom-items/:id — PM proyek/Admin.
@@ -35,9 +40,9 @@ func (h *Handler) PatchMomItem(c *fiber.Ctx) error {
 	}
 	ctx := c.UserContext()
 	var momID, projectID int64
-	var itemType, status string
-	err = h.db.QueryRow(ctx, `SELECT mom_id, project_id, type, status FROM mom_items WHERE id = $1`, itemID).
-		Scan(&momID, &projectID, &itemType, &status)
+	var itemType, status, source string
+	err = h.db.QueryRow(ctx, `SELECT mom_id, project_id, type, status, source FROM mom_items WHERE id = $1`, itemID).
+		Scan(&momID, &projectID, &itemType, &status, &source)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return fiber.NewError(fiber.StatusNotFound, "Item tidak ditemukan")
 	}
@@ -51,7 +56,8 @@ func (h *Handler) PatchMomItem(c *fiber.Ctx) error {
 	if !ref.access.CanManage() {
 		return fiber.NewError(fiber.StatusForbidden, "Hanya PM proyek atau Admin yang bisa mereview item")
 	}
-	if itemType == "action" {
+	// Task saran AI boleh disetujui/ditolak di sini; action item dari Scope of Work diubah lewat form MoM.
+	if itemType == "action" && source != "ai" {
 		return fiber.NewError(fiber.StatusBadRequest, "Action item diubah lewat Scope of Work di MoM")
 	}
 	if status == "verified" {
@@ -89,15 +95,49 @@ func (h *Handler) PatchMomItem(c *fiber.Ctx) error {
 		supersedes = &oldID
 	}
 
+	// PIC & tenggat task: hanya diubah kalau dikirim.
+	setPIC := itemType == "action" && (in.AssigneeID != nil || in.AssigneeName != nil)
+	var picID *int64
+	var picName *string
+	if setPIC {
+		if in.AssigneeID != nil && *in.AssigneeID != "" {
+			id, err := h.lookupID(ctx, entUser, *in.AssigneeID)
+			if err != nil {
+				return err
+			}
+			picID = &id
+		} else if in.AssigneeName != nil {
+			n := strings.Join(strings.Fields(*in.AssigneeName), " ")
+			if r := []rune(n); len(r) > 80 {
+				n = string(r[:80])
+			}
+			if n != "" {
+				picName = &n
+			}
+		}
+	}
+	setDue := itemType == "action" && in.DueDate != nil
+	var due *string
+	if setDue && *in.DueDate != "" {
+		if _, err := time.Parse("2006-01-02", *in.DueDate); err != nil {
+			return fiber.NewError(fiber.StatusBadRequest, "Tenggat tidak valid")
+		}
+		due = in.DueDate
+	}
+
 	if _, err := h.db.Exec(ctx, `
 		UPDATE mom_items SET
 		  status        = COALESCE($2, status),
 		  title         = COALESCE($3, title),
 		  reason        = CASE WHEN $4::text IS NULL THEN reason ELSE NULLIF($4, '') END,
 		  url           = COALESCE($5, url),
-		  supersedes_id = CASE WHEN $7 THEN NULL ELSE COALESCE($6, supersedes_id) END
+		  supersedes_id = CASE WHEN $7 THEN NULL ELSE COALESCE($6, supersedes_id) END,
+		  assignee_id   = CASE WHEN $8 THEN $9 ELSE assignee_id END,
+		  assignee_name = CASE WHEN $8 THEN $10 ELSE assignee_name END,
+		  due_date      = CASE WHEN $11 THEN $12::date ELSE due_date END
 		WHERE id = $1`,
-		itemID, in.Status, in.Title, in.Reason, in.URL, supersedes, in.ClearSupersedes); err != nil {
+		itemID, in.Status, in.Title, in.Reason, in.URL, supersedes, in.ClearSupersedes,
+		setPIC, picID, picName, setDue, due); err != nil {
 		return err
 	}
 	return h.respondAnalysis(c, momID)
@@ -188,17 +228,20 @@ func (h *Handler) PublishMom(c *fiber.Ctx) error {
 		if _, err := tx.Exec(ctx, `SELECT 1 FROM moms WHERE id = $1 FOR UPDATE`, momID); err != nil {
 			return err
 		}
-		var pending int
-		if err := tx.QueryRow(ctx,
-			`SELECT count(*) FROM mom_items WHERE mom_id = $1 AND status = 'suggested'`, momID).Scan(&pending); err != nil {
+		// Saran AI yang tidak dicentang dianggap ditolak saat Simpan (tidak perlu review satu per satu).
+		if _, err := tx.Exec(ctx, `
+			UPDATE mom_items SET status = 'rejected' WHERE mom_id = $1 AND source = 'ai' AND status = 'suggested'`, momID); err != nil {
 			return err
 		}
-		if pending > 0 {
-			return fiber.NewError(fiber.StatusConflict, "Masih ada item hasil AI yang belum direview. Setujui atau tolak dulu.")
+		// Saran task AI sudah dipindah ke Scope of Work oleh form; action item dibuat dari Scope of Work
+		// (syncSowItems), jadi item saran task tidak ikut diverifikasi.
+		if _, err := tx.Exec(ctx, `
+			UPDATE mom_items SET status = 'rejected' WHERE mom_id = $1 AND type = 'action' AND source = 'ai' AND status = 'approved'`, momID); err != nil {
+			return err
 		}
 		if _, err := tx.Exec(ctx, `
 			UPDATE mom_items SET status = 'verified', verified_by = $2, verified_at = now()
-			WHERE mom_id = $1 AND status = 'approved'`, momID, uid); err != nil {
+			WHERE mom_id = $1 AND status = 'approved' AND type IN ('decision', 'reference', 'note')`, momID, uid); err != nil {
 			return err
 		}
 		if err := syncSowItems(ctx, tx, momID, uid); err != nil {
@@ -225,7 +268,8 @@ func syncSowItems(ctx context.Context, tx pgx.Tx, momID, uid int64) error {
 		WHERE m.id = $1 AND i.mom_id = m.id AND i.source = 'sow'
 		  AND NOT EXISTS (
 		    SELECT 1 FROM jsonb_array_elements(v.scope_of_work) e
-		    WHERE (e->>'assigneeId')::bigint = i.assignee_id AND e->>'task' = i.title)`, momID); err != nil {
+		    WHERE (e->>'assigneeId')::bigint IS NOT DISTINCT FROM i.assignee_id
+		      AND COALESCE(e->>'assigneeName', '') = COALESCE(i.assignee_name, '') AND e->>'task' = i.title)`, momID); err != nil {
 		return err
 	}
 	// 2. Perbarui tenggat & versi untuk baris yang masih ada.
@@ -235,15 +279,17 @@ func syncSowItems(ctx context.Context, tx pgx.Tx, momID, uid int64) error {
 		JOIN mom_versions v ON v.mom_id = m.id AND v.version = m.current_version
 		CROSS JOIN LATERAL jsonb_array_elements(v.scope_of_work) e
 		WHERE m.id = $1 AND i.mom_id = m.id AND i.source = 'sow'
-		  AND (e->>'assigneeId')::bigint = i.assignee_id AND e->>'task' = i.title`, momID); err != nil {
+		  AND (e->>'assigneeId')::bigint IS NOT DISTINCT FROM i.assignee_id
+		      AND COALESCE(e->>'assigneeName', '') = COALESCE(i.assignee_name, '') AND e->>'task' = i.title`, momID); err != nil {
 		return err
 	}
 	// 3. Tambah baris baru. Ditulis PM sendiri, jadi langsung verified.
 	_, err := tx.Exec(ctx, `
-		INSERT INTO mom_items (mom_id, mom_version_id, project_id, type, title, assignee_id, due_date,
+		INSERT INTO mom_items (mom_id, mom_version_id, project_id, type, title, assignee_id, assignee_name, due_date,
 		                       status, source, verified_by, verified_at)
-		SELECT DISTINCT ON ((e->>'assigneeId')::bigint, e->>'task')
-		       m.id, v.id, m.project_id, 'action', e->>'task', (e->>'assigneeId')::bigint, (e->>'dueDate')::date,
+		SELECT DISTINCT ON ((e->>'assigneeId')::bigint, COALESCE(e->>'assigneeName', ''), e->>'task')
+		       m.id, v.id, m.project_id, 'action', e->>'task', (e->>'assigneeId')::bigint,
+		       NULLIF(e->>'assigneeName', ''), (e->>'dueDate')::date,
 		       'verified', 'sow', $2, now()
 		FROM moms m
 		JOIN mom_versions v ON v.mom_id = m.id AND v.version = m.current_version
@@ -251,7 +297,8 @@ func syncSowItems(ctx context.Context, tx pgx.Tx, momID, uid int64) error {
 		WHERE m.id = $1
 		  AND NOT EXISTS (
 		    SELECT 1 FROM mom_items i WHERE i.mom_id = m.id AND i.source = 'sow'
-		      AND i.assignee_id = (e->>'assigneeId')::bigint AND i.title = e->>'task')`, momID, uid)
+		      AND (e->>'assigneeId')::bigint IS NOT DISTINCT FROM i.assignee_id
+		      AND COALESCE(e->>'assigneeName', '') = COALESCE(i.assignee_name, '') AND e->>'task' = i.title)`, momID, uid)
 	return err
 }
 

@@ -1,10 +1,12 @@
 // Kontrak API — harus sama dengan struct JSON di api/internal/handler.
 // Kalau mengubah field di Go, ubah juga di sini (dan sebaliknya).
 
-export type Role = 'admin' | 'pm' | 'staf'
+/** Role global (lihat lib/roles.ts) */
+export type Role = 'admin' | 'pm' | 'bod' | 'fed' | 'uiux' | 'gd' | 'mg' | '3d' | 'bd' | 'hr' | 'sosmed'
+/** Peran di dalam satu proyek (bukan role global). 'staf' = anggota biasa. */
 export type ProjectRole = 'pm' | 'staf'
 export type ProjectStatus = 'aktif' | 'selesai' | 'ditunda'
-export type Visibility = 'internal' | 'restricted'
+export type Visibility = 'internal' | 'restricted' | 'client'
 
 export interface User {
   id: string
@@ -13,6 +15,8 @@ export interface User {
   role: Role
   initials: string
   avatarUrl?: string | null
+  /** Password sementara dari Admin: wajib diganti sebelum memakai app */
+  mustChangePassword?: boolean
 }
 
 export interface ProjectSummary {
@@ -39,7 +43,10 @@ export interface Member {
   id: string
   name: string
   initials: string
+  /** Peran di proyek: pm = PM pengelola, staf = anggota */
   role: ProjectRole
+  /** Role global/divisi (FED, UI/UX, ...) */
+  globalRole: Role
 }
 
 export interface DocLink {
@@ -119,6 +126,8 @@ export interface Participant {
 
 export interface SowRow {
   assigneeId: string | null
+  /** PIC tanpa akun (dari transkrip); dipakai kalau assigneeId null */
+  assigneeName: string
   task: string
   dueDate: string | null // YYYY-MM-DD
 }
@@ -139,6 +148,8 @@ export interface MomDetail {
   currentVersion: number
   version: number
   participants: Participant[]
+  /** Peserta tanpa akun (nama dari transkrip) */
+  guests: string[]
   scopeOfWork: SowRow[]
   /** Teks polos, diturunkan server dari noteDoc (dipakai search & AI) */
   note: string
@@ -160,6 +171,7 @@ export interface MomInput {
   meetingDate: string
   fathomUrl: string
   participants: string[]
+  guests: string[]
   scopeOfWork: SowRow[]
   noteDoc: RichDoc
   transcript: string
@@ -188,7 +200,9 @@ export type ItemStatus = 'suggested' | 'approved' | 'verified' | 'rejected'
 
 export interface MomItem {
   id: string
-  type: 'decision' | 'reference'
+  /** task = saran Scope of Work dari AI */
+  /** task = saran Scope of Work dari AI, note = dibahas di transkrip tapi belum ada di MoM */
+  type: 'decision' | 'reference' | 'task' | 'note'
   title: string
   reason: string
   url: string
@@ -198,6 +212,14 @@ export interface MomItem {
   supersedes: string | null
   verifiedBy: string | null
   verifiedAt: string | null
+  /** Kutipan transkrip yang jadi dasar saran AI ("" kalau tidak ada) */
+  quote: string
+  /** Hanya task: PIC (anggota proyek, atau nama tamu kalau assigneeId kosong) dan tenggat */
+  assigneeId?: string | null
+  assigneeName?: string
+  dueDate?: string | null
+  /** Saran yang perlu perhatian, mis. task dibahas di transkrip tapi belum ada di Scope of Work */
+  attention?: WarningType | null
 }
 
 export interface AIRunInfo {
@@ -217,6 +239,9 @@ export interface PastDecisionOption {
 
 /** GET /moms/:id/analysis, POST /moms/:id/analyze, /items, /publish, PATCH /mom-items/:id */
 export interface MomAnalysis {
+  /** Saran judul dari analisis terakhir ("" kalau belum ada) */
+  suggestedTitle: string
+  extracted: ExtractedInfo
   items: MomItem[]
   warnings: AIWarning[]
   lastRun: AIRunInfo | null
@@ -231,6 +256,11 @@ export interface ItemPatch {
   url?: string
   supersedesId?: string
   clearSupersedes?: boolean
+  /** Hanya task saran AI */
+  assigneeId?: string | null
+  assigneeName?: string
+  /** "YYYY-MM-DD", "" = hapus tenggat */
+  dueDate?: string
 }
 
 /** Body POST /moms/:id/items */
@@ -331,6 +361,18 @@ export interface AdminActivity {
 export interface AdminUser extends User {
   projects: { id: string; name: string; role: ProjectRole }[]
   createdAt: string
+  active: boolean
+  disabledAt: string | null
+  /** Akun Admin yang sedang login */
+  self: boolean
+}
+
+/** Body POST /admin/users dan PATCH /admin/users/:id (PATCH: semua opsional) */
+export interface AdminUserInput {
+  name?: string
+  email?: string
+  role?: Role
+  active?: boolean
 }
 
 /** GET /admin/services */
@@ -402,7 +444,7 @@ export interface Attachment {
   /** /api/v1/attachments/:id (butuh login); tambahkan ?download=1 untuk unduh */
   url: string
   filename: string
-  contentType: 'image/png' | 'image/jpeg'
+  contentType: 'image/png' | 'image/jpeg' | 'application/pdf'
   sizeBytes: number
   width: number | null
   height: number | null
@@ -410,4 +452,23 @@ export interface Attachment {
   uploadedBy: string
   createdAt: string
   canDelete: boolean
+}
+
+/** GET /projects/:id/search?q= — MoM satu proyek yang memuat kata kunci */
+export interface MomHit {
+  id: string
+  title: string
+  meetingDate: string
+  status: MomStatus
+  /** Potongan isi; kata cocok diapit \u0001 … \u0002 */
+  snippet: string
+}
+
+/** Data yang dibaca langsung dari transkrip (tanpa AI), bagian dari MomAnalysis */
+export interface ExtractedInfo {
+  /** YYYY-MM-DD, kosong kalau tidak terbaca */
+  meetingDate: string
+  fathomUrl: string
+  /** userId null = bukan anggota proyek (peserta tamu) */
+  participants: { userId: string | null; name: string }[]
 }

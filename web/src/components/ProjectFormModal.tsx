@@ -1,9 +1,15 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useCreateProject, useLookups, useUpdateProject } from '../api/hooks'
+import { statusLabel } from '../lib/format'
 import type { ProjectDetail, ProjectStatus, Visibility } from '../api/types'
 import Modal, { Field, fieldClass } from './Modal'
 import { Button, ErrorBox } from './ui'
+import Dropdown from './Dropdown'
+import { VISIBILITIES, VisibilityIcon, visibilityMeta } from '../lib/visibility'
+
+const STATUSES: ProjectStatus[] = ['aktif', 'selesai', 'ditunda']
+const statusDot: Record<ProjectStatus, string> = { aktif: 'bg-ok', selesai: 'bg-info', ditunda: 'bg-warn' }
 
 /** Tanpa `project` = buat proyek baru; dengan `project` = edit. */
 export default function ProjectFormModal({
@@ -40,7 +46,8 @@ function ProjectForm({ project, onDone }: { project?: ProjectDetail; onDone: () 
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    const body = { name, client, description, status, visibility, services }
+    // Client hanya dikirim untuk proyek Client
+    const body = { name, client: visibility === 'client' ? client : '', description, status, visibility, services }
     if (project) {
       update.mutate(body, { onSuccess: onDone })
     } else {
@@ -58,19 +65,26 @@ function ProjectForm({ project, onDone }: { project?: ProjectDetail; onDone: () 
       <Field label="Nama proyek">
         <input className={fieldClass} value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
       </Field>
-      <Field label="Klien">
-        <input
-          className={fieldClass}
-          list="client-options"
-          value={client}
-          onChange={(e) => setClient(e.target.value)}
-          placeholder="Pilih atau ketik nama klien baru"
-          required
+      <Field label="Visibilitas">
+        <Dropdown
+          label="Visibilitas"
+          value={visibility}
+          onChange={setVisibility}
+          options={VISIBILITIES.map((v) => ({ value: v, label: visibilityMeta[v].label, hint: visibilityMeta[v].hint, icon: <VisibilityIcon v={v} size={15} /> }))}
         />
-        <datalist id="client-options">
-          {lookups?.clients.map((c) => <option key={c} value={c} />)}
-        </datalist>
       </Field>
+      {visibility === 'client' && (
+        <Field label="Client">
+          <input
+            className={fieldClass}
+            value={client}
+            onChange={(e) => setClient(e.target.value)}
+            placeholder="Nama client"
+            autoComplete="off"
+            required
+          />
+        </Field>
+      )}
       <Field label="Deskripsi">
         <textarea
           className={`${fieldClass} min-h-[90px] resize-y`}
@@ -79,24 +93,14 @@ function ProjectForm({ project, onDone }: { project?: ProjectDetail; onDone: () 
         />
       </Field>
 
-      <div className="grid grid-cols-1 items-start gap-x-4 sm:grid-cols-2">
-        <Field label="Status">
-          <select className={fieldClass} value={status} onChange={(e) => setStatus(e.target.value as ProjectStatus)}>
-            <option value="aktif">Aktif</option>
-            <option value="selesai">Selesai</option>
-            <option value="ditunda">Ditunda</option>
-          </select>
-        </Field>
-        <Field label="Visibilitas">
-          <select className={fieldClass} value={visibility} onChange={(e) => setVisibility(e.target.value as Visibility)}>
-            <option value="internal">Internal</option>
-            <option value="restricted">Restricted</option>
-          </select>
-          <span className="mt-1.5 block text-[12px] text-ink3">
-            {visibility === 'internal' ? 'Semua karyawan bisa membaca' : 'Hanya anggota proyek yang bisa melihat'}
-          </span>
-        </Field>
-      </div>
+      <Field label="Status">
+        <Dropdown
+          label="Status"
+          value={status}
+          onChange={setStatus}
+          options={STATUSES.map((s) => ({ value: s, label: statusLabel[s], icon: <span className={`my-[5px] block h-2 w-2 rounded-full ${statusDot[s]}`} /> }))}
+        />
+      </Field>
 
       <div className="mb-5">
         <span className="mb-1.5 block text-[13px] font-medium text-ink2">Layanan</span>

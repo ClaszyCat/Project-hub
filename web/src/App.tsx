@@ -5,7 +5,6 @@ import Login from './pages/Login'
 import ProjectList from './pages/ProjectList'
 import ProjectLayout from './pages/project/ProjectLayout'
 import Overview from './pages/project/Overview'
-import Placeholder from './pages/Placeholder'
 import ProfilePage from './pages/Profile'
 import MeetingNotes from './pages/project/MeetingNotes'
 import MomPage from './pages/project/MomPageLazy'
@@ -34,7 +33,8 @@ export default function App() {
             <Route path="mom/:momId" element={<MeetingNotes />} />
             <Route path="mom/:momId/penuh" element={<MomPage />} />
             <Route path="keputusan" element={<DecisionHistory />} />
-            <Route path="handover" element={<Placeholder title="Handover" note="Segera hadir (Fase 2)." />} />
+            {/* Handover disembunyikan sampai v2; URL lama diarahkan ke Overview */}
+            <Route path="handover" element={<Navigate to=".." replace />} />
           </Route>
           <Route path="/profil" element={<ProfilePage />} />
           <Route path="/dashboard/admin" element={<AdminLayout />}>

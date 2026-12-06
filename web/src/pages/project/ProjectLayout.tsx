@@ -9,11 +9,12 @@ import MembersModal from '../../components/MembersModal'
 import ProjectFormModal from '../../components/ProjectFormModal'
 
 // short = label di HP (semua tab muat satu baris tanpa scroll). Tab "soon" disembunyikan di HP.
-const TABS = [
+const TABS: { to: string; label: string; short: string; end?: boolean; soon?: boolean }[] = [
   { to: '', label: 'Overview', short: 'Overview', end: true },
   { to: 'mom', label: 'Meeting Notes', short: 'MoM' },
   { to: 'keputusan', label: 'Decision History', short: 'Decision' },
-  { to: 'handover', label: 'Handover', short: 'Handover', soon: true },
+  // Handover disembunyikan dulu, direncanakan untuk v2.
+  // { to: 'handover', label: 'Handover', short: 'Handover', soon: true },
 ]
 
 export default function ProjectLayout() {

@@ -1,50 +1,103 @@
 # Project Hub
 
-Satu tempat untuk semua MoM per proyek. PM menulis MoM, AI menarik keputusan dan memberi peringatan, lalu PM memverifikasi. Keputusan yang sudah diverifikasi masuk ke Decision History dan bisa dicari tim.
+Semua MoM, keputusan, dan action item proyek Dipa Inhouse, di satu tempat per proyek.
 
-**Stack:** React (Vite, TypeScript, React Router, TanStack Query, Tailwind v4) · Go + Fiber · PostgreSQL 16 · Docker
+PM menempel transkrip Fathom, AI menyusun MoM dan menyarankan keputusan, lalu PM memeriksa setiap item sebelum terbit. Yang sudah terbit masuk ke Decision History, jadi siapa pun di tim (termasuk orang baru) bisa menemukan konteksnya tanpa bertanya ke sana-sini.
 
-Rencana lengkap ada di [`docs/PLAN.md`](docs/PLAN.md). Mockup yang bisa diklik ada di [`docs/mockup.html`](docs/mockup.html) (buka langsung di browser).
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="web/public/guide/proyek-dark.webp">
+    <img src="web/public/guide/proyek-light.webp" alt="Halaman proyek Project Hub: tab Overview, Meeting Notes, Decision History" width="860">
+  </picture>
+</p>
+
+<p align="center">
+  <a href="https://github.com/ClaszyCat/Project-hub/actions/workflows/ci.yml"><img src="https://github.com/ClaszyCat/Project-hub/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/React-Vite%20%2B%20TS-61dafb" alt="React">
+  <img src="https://img.shields.io/badge/Go-Fiber-00add8" alt="Go">
+  <img src="https://img.shields.io/badge/PostgreSQL-16-336791" alt="PostgreSQL">
+</p>
 
 ---
 
+## Isi
+
+- [Fitur](#fitur)
+- [Menjalankan di lokal](#menjalankan-di-lokal)
+- [Online dari laptop](#online-dari-laptop-cloudflare-tunnel)
+- [Perintah](#perintah)
+- [Konfigurasi](#konfigurasi)
+- [Struktur](#struktur)
+- [Alur kerja](#alur-kerja)
+- [Rencana](#rencana)
+
+## Fitur
+
+| | |
+|---|---|
+| **MoM dari transkrip Fathom** | Tempel transkrip atau ringkasan. AI mengisi judul, tanggal, peserta, dan Scope of Work (task, PIC, tenggat). Nama pembicara dicocokkan ke anggota proyek. |
+| **Review AI, PM yang memutuskan** | Tiap saran tampil sebagai kartu dengan kutipan transkrip: **Setujui**, **Edit**, atau **Tolak**. Bagian *Perlu perhatian* menandai task tanpa tenggat, keputusan tanpa alasan, keputusan yang bertentangan dengan yang lama, dan hal yang dibahas tapi belum dicatat. |
+| **Decision History** | Timeline keputusan yang sudah terbit, masing-masing dengan link ke MoM sumbernya. Keputusan yang menggantikan keputusan lama ditandai. |
+| **Action item** | Dibuat otomatis dari Scope of Work. PIC atau PM yang mencentang. |
+| **Bagikan** | Preview pesan bisa diedit, lalu **Salin** atau **Kirim ke Telegram**. |
+| **Pencarian** | <kbd>Ctrl</kbd> + <kbd>K</kbd> mencari proyek, MoM, dan keputusan. Di tab Decision History, pencarian khusus satu proyek. |
+| **Lampiran** | Foto (maks 2 MB) dan PDF (maks 10 MB) per MoM. |
+| **Akses per divisi** | Admin, PM, dan BOD melihat semua proyek; divisi lain hanya proyek tempat mereka di-assign. Visibilitas: Internal, Restricted, Client. |
+| **Dashboard Admin** | Tambah user dengan password sementara, ganti role, nonaktifkan, reset password, kelola layanan kantor dan koneksi LLM. |
+| **Nyaman dipakai** | Light & dark mode, responsif sampai HP, dan halaman Panduan di dalam app (`/panduan`). |
+
+> AI tidak pernah memverifikasi sendiri. Tidak ada yang masuk ke MoM atau Decision History tanpa persetujuan PM.
+
 ## Menjalankan di lokal
 
-Prasyarat: **Docker Desktop** dan **Git**. Go dan Node tidak wajib diinstal di laptop karena semuanya jalan di container.
+Prasyarat: **Docker Desktop** dan **Git**. Go dan Node tidak perlu diinstal karena semuanya jalan di container.
 
 ```bash
-cp .env.example .env        # Windows PowerShell: copy .env.example .env
+cp .env.example .env        # PowerShell: copy .env.example .env
 docker compose up --build   # atau: make up
 ```
 
-Run pertama agak lama karena harus download image dan dependency. Setelah log API menampilkan `Project Hub API jalan di :8080`, buka terminal baru lalu isi data demo:
+Setelah log API menampilkan `Project Hub API jalan di :8080`, buka terminal baru lalu isi data demo:
 
 ```bash
-make seed
-# tanpa make (PowerShell):
-Get-Content seed/seed.sql | docker compose exec -T db psql -U projecthub -d projecthub -v ON_ERROR_STOP=1
+make seed        # mengisi ulang data + akun contoh (menghapus data lama)
+make seed-demo   # opsional: proyek "Kartu Pintar Collect" (3 MoM, 8 keputusan)
 ```
+
+<details>
+<summary>Tanpa <code>make</code> (PowerShell)</summary>
+
+```powershell
+Get-Content seed/seed.sql | docker compose exec -T db psql -U projecthub -d projecthub -v ON_ERROR_STOP=1
+Get-Content seed/demo-project.sql | docker compose exec -T db psql -U projecthub -d projecthub -v ON_ERROR_STOP=1
+```
+
+`make` tidak terpasang default di Windows: `winget install GnuWin32.Make`, atau pakai Git Bash.
+</details>
 
 | Apa | Alamat |
 |---|---|
 | Web | http://localhost:5173 |
 | API health | http://localhost:8080/api/v1/health |
 | Postgres | `localhost:5433` (user / pass / db: `projecthub`) |
-| Adminer | http://localhost:8081 (jalankan `make tools` dulu) |
+| Adminer | http://localhost:8081 (`make tools`) |
 
-**Akun** (password awal semua `password123`, email `nama@dipainhouse.com`):
+Hot reload aktif: ubah `api/` maka server Go rebuild (air), ubah `web/` maka browser refresh (Vite). Migrasi jalan otomatis setiap API start.
 
-| Role global | Akses proyek | Contoh akun |
+### Akun contoh
+
+Password awal semua akun `password123`, email `nama@dipainhouse.com`. Saat pertama masuk, user diminta membuat password baru.
+
+| Role global | Akses proyek | Contoh |
 |---|---|---|
 | Admin | Semua proyek + Dashboard Admin | `admin@` |
 | PM | Semua proyek, bisa membuat proyek | `yovi@`, `rafly@`, `syavira@`, `dianing@` |
 | BOD | Semua proyek (baca) | `pujiari@`, `zaky@` |
-| FED, UI/UX, GD, MG, 3D, BD, HR, SOSMED | Hanya proyek tempat di-assign | `azka@` (FED), `rakha@` (UI/UX), `farhan@` (GD), ... |
+| FED, UI/UX, GD, MG, 3D, BD, HR, SOSMED | Hanya proyek tempat di-assign | `azka@` (FED), `rakha@` (UI/UX), `farhan@` (GD) |
 
-Daftar lengkap ada di Dashboard Admin, User & Role. User baru ditambahkan Admin dari halaman itu (password sementara).
-`make seed` mengisi ulang akun contoh lama dan menghapus data; untuk tim, cukup jalankan sekali di awal.
+Tidak ada pendaftaran mandiri. User baru ditambahkan Admin di **Dashboard Admin › User & Role**.
 
-### Online dari laptop (Cloudflare Tunnel)
+## Online dari laptop (Cloudflare Tunnel)
 
 Alamat: **https://dipa.claszycat.web.id** (selama laptop & Docker menyala).
 
@@ -52,115 +105,81 @@ Alamat: **https://dipa.claszycat.web.id** (selama laptop & Docker menyala).
 make online          # matikan mode dev, build FE+BE produksi, nyalakan app di localhost:8088
 make online-rebuild  # setelah ubah kode: build ulang app tanpa cache
 make offline         # matikan
-make online-quick    # cadangan: alamat acak *.trycloudflare.com kalau domain bermasalah
+make online-quick    # cadangan: alamat acak *.trycloudflare.com
 ```
 
-Tanpa `make` (PowerShell): `docker compose down`, lalu `docker compose -f docker-compose.online.yml up -d --build`.
+<details>
+<summary>Catatan tunnel</summary>
 
-- Domain dilayani tunnel Cloudflare **ProjectHubDipa** yang terpasang sebagai **Windows service** `cloudflared`
-  (menyala sendiri saat laptop hidup). Route di Cloudflare: `dipa.claszycat.web.id` ke `http://localhost:8088`.
-- Kalau muncul **502 Bad Gateway**: tunnel jalan tapi app belum menyala. Jalankan `make online`.
-- Ganti token tunnel (mis. bocor): Cloudflare, Tunnels, ProjectHubDipa, **Rotate token**, lalu di PowerShell Administrator:
-  `cloudflared.exe service uninstall` lalu `cloudflared.exe service install <token-baru>`. Jangan simpan token di repo.
-- Data sama dengan mode dev (database & `api/uploads`). Jangan jalankan `make up` dan `make online` bersamaan.
+- Domain dilayani tunnel Cloudflare **ProjectHubDipa**, terpasang sebagai Windows service `cloudflared`. Route: `dipa.claszycat.web.id` ke `http://localhost:8088`.
+- **502 Bad Gateway** berarti tunnel jalan tapi app belum menyala. Jalankan `make online`.
+- Ganti token: Cloudflare › Tunnels › ProjectHubDipa › **Rotate token**, lalu di PowerShell Administrator jalankan `cloudflared.exe service uninstall` kemudian `cloudflared.exe service install <token-baru>`. Jangan simpan token di repo.
+- Database dan `api/uploads` sama dengan mode dev. Jangan jalankan `make up` dan `make online` bersamaan.
 - Laptop jangan sleep. Login dibatasi 10 percobaan/menit per IP; cookie hanya lewat HTTPS.
+</details>
 
-Hot reload sudah aktif. Ubah file di `api/` maka server Go otomatis rebuild (air), dan ubah file di `web/` maka browser otomatis refresh (Vite).
+## Perintah
 
-### Perintah
+| `make` | Fungsi |
+|---|---|
+| `make up` / `make down` | Jalankan / matikan semua service |
+| `make logs` | Log API dan web |
+| `make seed` | Isi ulang data demo (**menghapus data lama**) |
+| `make seed-demo` | Tambah proyek demo tanpa menghapus data lain |
+| `make reset-db` | Hapus database total |
+| `make psql` | Masuk ke psql |
+| `make migration name=xxx` | Buat file migrasi baru di `api/migrations` |
+| `make build-prod` | Build image produksi |
 
-| `make` | Tanpa make | Fungsi |
-|---|---|---|
-| `make up` | `docker compose up --build` | Jalankan semua service |
-| `make down` | `docker compose down` | Matikan |
-| `make logs` | `docker compose logs -f api web` | Lihat log |
-| `make seed` | lihat di atas | Isi ulang data demo (menghapus data lama) |
-| `make seed-demo` | `Get-Content seed/demo-project.sql \| docker compose exec -T db psql -U projecthub -d projecthub -v ON_ERROR_STOP=1` | Tambah 1 proyek demo "Kartu Pintar Collect" (3 MoM dari transkrip Fathom, 8 keputusan termasuk 2 yang digantikan). Tidak menghapus data lain |
-| `make reset-db` | `docker compose down -v` lalu `up` | Hapus database total |
-| `make psql` | `docker compose exec db psql -U projecthub -d projecthub` | Masuk ke psql |
-| `make migration name=xxx` | | Buat file migrasi baru di `api/migrations` |
+## Konfigurasi
 
-Migrasi otomatis dijalankan setiap kali API start, jadi cukup tambahkan file `.sql` baru di `api/migrations/`.
+Salin `.env.example` ke `.env`. `.env` tidak pernah di-commit.
 
-> **Catatan Windows:** `make` tidak terpasang secara default. Pakai kolom "Tanpa make", atau install lewat `winget install GnuWin32.Make` / Git Bash.
+| Variabel | Keterangan |
+|---|---|
+| `JWT_SECRET` | String acak panjang untuk menandatangani sesi |
+| `COOKIE_SECURE` | `true` kalau lewat HTTPS |
+| `API_PORT` | Port host API (default `8080`) |
+| `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | API yang kompatibel dengan OpenAI. `LLM_MODEL` boleh kosong (model pertama dipakai otomatis). Admin bisa mengubahnya di app tanpa restart. |
+| `DB_PASSWORD` | Hanya untuk `docker-compose.prod.yml` |
 
----
-
-## Setup GitHub (private)
-
-```bash
-git init -b main
-git add .
-git commit -m "chore: kerangka awal Project Hub"
-# buat repo private (pilih salah satu):
-#   a) github.com → New repository → Private → nama: project-hub (jangan centang README)
-#   b) gh repo create <org-atau-username>/project-hub --private --source=. --push
-git remote add origin git@github.com:<org-atau-username>/project-hub.git
-git push -u origin main
-```
-
-**Penting:** jalankan `docker compose up` sekali dulu sebelum commit pertama. Langkah ini membuat file `api/go.sum`, dan file itu **wajib ikut di-commit** karena CI butuh `go.sum`.
-
-Setelah push:
-
-1. **Settings → Collaborators** → undang 2 dev.
-2. **Settings → Branches → Add rule** untuk `main`: centang *Require a pull request before merging* dan *Require status checks* (pilih job `api` dan `web` dari CI).
-3. Buat **Projects (board)**, kolomnya mengikuti jadwal di `docs/PLAN.md`.
-
-### Alur kerja
-
-- `main` selalu siap demo. Tidak boleh push langsung ke `main`.
-- Satu fitur dikerjakan di satu branch: `feat/mom-editor`, `fix/login-cookie`.
-- PR di-review dev lain, CI harus hijau, lalu **squash merge**.
-- `.env` tidak pernah di-commit. Yang di-commit hanya `.env.example`.
-
----
+File unggahan disimpan di `UPLOAD_DIR` (default `api/uploads`, produksi `/data/uploads`). Backup bersama volume database.
 
 ## Struktur
 
 ```
 project-hub/
-├─ api/                         Go + Fiber
-│  ├─ cmd/server/main.go        entry point + daftar route
+├─ api/                    Go + Fiber
+│  ├─ cmd/server/          entry point + route
 │  ├─ internal/
-│  │  ├─ config/                baca env
-│  │  ├─ db/                    koneksi pgx + jalankan migrasi
-│  │  ├─ middleware/            auth JWT (cookie httpOnly)
-│  │  └─ handler/               auth, projects, aturan akses (access.go)
-│  └─ migrations/               file SQL goose (di-embed ke binary)
-├─ web/                         React
+│  │  ├─ ai/               client LLM, draf MoM, analisis, parser transkrip Fathom
+│  │  ├─ handler/          auth, proyek, MoM, review, pencarian, admin, aturan akses
+│  │  ├─ middleware/       auth JWT (cookie httpOnly)
+│  │  └─ config/, db/      env, koneksi pgx + migrasi
+│  └─ migrations/          file SQL goose (di-embed ke binary)
+├─ web/                    React (Vite, TS, React Router, TanStack Query, Tailwind v4)
 │  └─ src/
-│     ├─ api/                   client fetch, tipe (kontrak API), hooks React Query
-│     ├─ components/            Layout, ui (Pill, Button, Card…), icons
-│     ├─ pages/                 Login, ProjectList, project/* (Overview, …)
-│     └─ lib/                   format tanggal, label status
-├─ seed/seed.sql                data demo (fiktif)
-├─ docs/                        PLAN.md, mockup.html
-├─ docker-compose.yml           dev lokal
-├─ docker-compose.prod.yml      deploy demo
-└─ Dockerfile                   build production (React + Go jadi satu image)
+│     ├─ api/              client fetch, tipe (kontrak API), hooks
+│     ├─ components/       Layout, UI, ikon, modal
+│     ├─ pages/            Login, ProjectList, project/*, admin/*, Guide
+│     └─ lib/              format, role, visibilitas
+├─ seed/                   data demo (fiktif)
+├─ docs/                   PLAN.md, mockup.html
+├─ docker-compose.yml         dev lokal
+├─ docker-compose.online.yml  online lewat Cloudflare Tunnel
+├─ docker-compose.prod.yml    deploy ke VPS
+└─ Dockerfile              build produksi (React + Go jadi satu image)
 ```
 
 **Kontrak API:** tipe di `web/src/api/types.ts` harus sama dengan tag JSON struct Go di `api/internal/handler/`. Kalau mengubah salah satunya, ubah juga yang lain di PR yang sama.
 
----
+## Alur kerja
 
-## Status
+- `main` selalu siap demo. Tidak boleh push langsung ke `main`.
+- Satu perubahan, satu branch: `feat/...`, `fix/...`, `chore/...`, `docs/...`.
+- Buka PR, CI harus hijau (`api`: vet, build, test; `web`: tsc + vite build), review, lalu **squash merge**.
 
-**Sudah jadi (kerangka):**
+## Rencana
 
-- Docker dev (Postgres, API hot reload, Vite), Makefile, CI GitHub Actions, Dockerfile production
-- Skema database lengkap (semua tabel di PLAN) + data demo
-- Login/logout (JWT di cookie httpOnly), `GET /auth/me`
-- `GET /projects` (filter status/visibilitas/cari, jumlah perlu review, aktivitas terakhir, aturan visibilitas)
-- `GET /projects/:id` (detail, anggota, link, 3 keputusan terakhir, hak akses)
-- UI: layout sidebar + topbar, dark mode, Login, Daftar proyek, header proyek + tab, Overview
-
-**Berikutnya** (urutan sesuai jadwal di PLAN):
-
-1. Anggota proyek (`/projects/:id/members`), buat/edit proyek
-2. CRUD MoM + versi, halaman Meeting Notes
-3. `POST /moms/:id/analyze` (AI) + panel review di Editor MoM
-4. Verify/publish, Decision History (supersedes)
-5. Full-text search
-6. Centang action item, tambah link
+- **v2: Handover.** Serah terima proyek antar PIC atau ke client. Untuk sekarang disembunyikan dari app.
+- Rencana lain ada di [`docs/PLAN.md`](docs/PLAN.md). Mockup yang bisa diklik ada di [`docs/mockup.html`](docs/mockup.html).
